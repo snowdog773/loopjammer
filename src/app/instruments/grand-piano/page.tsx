@@ -3,7 +3,7 @@ import { useState, useRef, useEffect } from "react";
 import { Card, CardContent, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useAudio } from "@/contexts/AudioContext";
-
+import { sliderToLogRange, logRangeToSlider } from "@/utils/linearLogarithmic";
 export default function Page() {
   const {
     playNote,

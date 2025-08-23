@@ -23,6 +23,7 @@ const GET_USER_BY_EMAIL = gql`
 const CREATE_USER = gql`
   mutation CreateUser(
     $name: String!
+    $userName: String!
     $email: String!
     $title: String
     $firstName: String
@@ -37,6 +38,7 @@ const CREATE_USER = gql`
   ) {
     createUser(
       name: $name
+      userName: $userName
       email: $email
       title: $title
       firstName: $firstName
@@ -51,6 +53,7 @@ const CREATE_USER = gql`
     ) {
       _id
       name
+      userName
       email
       title
       firstName
@@ -70,7 +73,7 @@ export default function SignupPage() {
   const router = useRouter();
   const { isAuthenticated, isLoading, user } = useAuth0();
   const [isExistingUser, setIsExistingUser] = useState(false);
-
+  console.log("User data:", user);
   // Query to check if user exists
   const { data, loading: queryLoading } = useQuery(GET_USER_BY_EMAIL, {
     variables: {
@@ -123,6 +126,7 @@ export default function SignupPage() {
       await createUser({
         variables: {
           name: fullName,
+          userName: formData.userName,
           email: formData.email,
           title: formData.title,
           firstName: formData.firstName,

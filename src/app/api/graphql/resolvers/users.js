@@ -1,7 +1,11 @@
 import { dbConnect } from "../../../../lib/mongoose";
 import { User } from "../../../../models/User";
+import { userByAuth0Id } from "../services/userService";
 
 export const userResolvers = {
+  User: {
+    // Add any field-level resolvers for User here if needed
+  },
   Query: {
     userByEmail: async (parent, args, context) => {
       await dbConnect();
@@ -15,12 +19,16 @@ export const userResolvers = {
         throw new Error("Failed to fetch user by email");
       }
     },
+    userByAuth0Id: async (parent, args, context) => {
+      return userByAuth0Id(parent, args, context);
+    },
   },
   Mutation: {
     createUser: async (
       _parent,
       {
         name,
+        userName,
         email,
         title,
         firstName,
@@ -37,6 +45,7 @@ export const userResolvers = {
       await dbConnect();
       const user = await User.create({
         name,
+        userName,
         email,
         title,
         firstName,

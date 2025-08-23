@@ -61,7 +61,7 @@ export class SubtractiveSynth {
         this.setEnvelope(param, value);
         break;
       case "detune":
-        this.synth.detune.rampTo(value, 0.1);
+        this.synth.set({ oscillator: { detune: value } });
         break;
       case "filterFrequency":
       case "filterType":
@@ -100,13 +100,13 @@ export class SubtractiveSynth {
     // Update the filter parameters
     switch (param) {
       case "filterFrequency":
-        this.filter.frequency.rampTo(value, 0.1);
+        this.filter.frequency.rampTo(value, 0.3);
         break;
       case "filterType":
         this.filter.type = value;
         break;
       case "filterResonance":
-        this.filter.Q.rampTo(value, 0.1);
+        this.filter.Q.rampTo(value, 0.3);
         break;
       case "filterRolloff":
         this.filter.rolloff = value;

@@ -44,7 +44,7 @@ export class AudioEngine {
 
   //this is for auditoning instruments
   startArpeggio(instrumentId: string) {
-    const notes = ["C4", "E4", "G4", "B4"]; // Change this to whatever you want
+    const notes = ["C4", "E4", "G4", "B4", "G4", "E4"]; // Change this to whatever you want
     let index = 0;
 
     // Clear any previous loop

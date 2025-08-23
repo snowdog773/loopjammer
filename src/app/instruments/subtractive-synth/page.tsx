@@ -2,8 +2,9 @@
 import { useState, useRef, useEffect } from "react";
 import { Card, CardContent, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import Keyboard from "@/components/keyboard";
 import { useAudio } from "@/contexts/AudioContext";
-
+import { sliderToLogRange, logRangeToSlider } from "@/utils/linearLogarithmic";
 export default function Page() {
   const {
     playNote,
@@ -66,17 +67,19 @@ export default function Page() {
     startArpeggio("audition");
   };
 
-  // --- Debounced update ---
-  // const updateTimeouts = useRef<{ [key: string]: NodeJS.Timeout }>({});
+  // --- Throttled update ---
+  const lastUpdateTimes = useRef<{ [key: string]: number }>({});
 
   const scheduleUpdate = (param: string, value: any) => {
-    if (instrument) {
-      // if (updateTimeouts.current[param]) {
-      //   clearTimeout(updateTimeouts.current[param]);
-      // }
-      // updateTimeouts.current[param] = setTimeout(() => {
+    if (!instrument) return;
+
+    const now = performance.now();
+    const last = lastUpdateTimes.current[param] || 0;
+
+    // Only allow update if enough time passed
+    if (now - last > 100) {
       updateInstrument("audition", param, value);
-      // delete updateTimeouts.current[param];
+      lastUpdateTimes.current[param] = now;
     }
   };
 
@@ -211,34 +214,34 @@ export default function Page() {
                   Frequency (Hz):
                   <input
                     type="range"
-                    min={20}
-                    max={20000}
-                    step={1}
-                    value={filter.filterFrequency}
-                    onChange={(e) =>
-                      handleFilterChange(
-                        "filterFrequency",
-                        Number(e.target.value)
-                      )
-                    }
+                    min={0}
+                    max={1}
+                    step={0.001}
+                    value={logRangeToSlider(filter.filterFrequency, 20, 20000)}
+                    onChange={(e) => {
+                      const sliderVal = Number(e.target.value);
+                      const freq = sliderToLogRange(sliderVal, 20, 20000);
+                      handleFilterChange("filterFrequency", freq);
+                    }}
                     className="w-full mt-1"
                   />
-                  <span className="text-sm">{filter.filterFrequency} Hz</span>
+                  <span className="text-sm">
+                    {Math.round(filter.filterFrequency)} Hz
+                  </span>
                 </label>
                 <label className="block">
                   Resonance (Q):
                   <input
                     type="range"
-                    min={0.1}
-                    max={20}
-                    step={0.1}
-                    value={filter.filterResonance}
-                    onChange={(e) =>
-                      handleFilterChange(
-                        "filterResonance",
-                        Number(e.target.value)
-                      )
-                    }
+                    min={0}
+                    max={1}
+                    step={0.001}
+                    value={logRangeToSlider(filter.filterResonance, 0.5, 12)}
+                    onChange={(e) => {
+                      const sliderVal = Number(e.target.value);
+                      const freq = sliderToLogRange(sliderVal, 0.5, 12);
+                      handleFilterChange("filterResonance", freq);
+                    }}
                     className="w-full mt-1"
                   />
                   <span className="text-sm">
@@ -256,6 +259,9 @@ export default function Page() {
                 Stop Playback
               </Button>
             </div>
+            {instrument?.id === "audition" && (
+              <Keyboard startOctave={3} endOctave={4} instrumentId="audition" />
+            )}
           </CardContent>
         </Card>
       </div>

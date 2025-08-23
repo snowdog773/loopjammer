@@ -33,6 +33,7 @@ const formSchema = z.object({
   title: z.string().min(1, "Title is required"),
   firstName: z.string().min(1, "First name is required"),
   lastName: z.string().min(1, "Last name is required"),
+  userName: z.string().min(1, "User name is required"),
   email: z.string().email("Invalid email address"),
   address1: z.string().optional(),
   address2: z.string().optional(),
@@ -63,6 +64,7 @@ export default function SignupForm({
       title: "",
       firstName: "",
       lastName: "",
+      userName: "",
       email: userEmail,
       address1: "",
       address2: "",
@@ -174,6 +176,20 @@ export default function SignupForm({
                     <p className="text-sm text-gray-500 mt-1">
                       Email is provided by your authentication provider
                     </p>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              {/* userName */}
+              <FormField
+                control={form.control}
+                name="userName"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>User Name *</FormLabel>
+                    <FormControl>
+                      <Input placeholder="Choose your username" {...field} />
+                    </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
