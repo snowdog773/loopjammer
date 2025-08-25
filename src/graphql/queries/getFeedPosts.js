@@ -6,6 +6,7 @@ export const GET_FEED_POSTS = gql`
       _id
       user {
         userName
+        picture
       }
       type
       content

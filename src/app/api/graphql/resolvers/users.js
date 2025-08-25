@@ -40,6 +40,7 @@ export const userResolvers = {
         country,
         phoneNumber,
         auth0Id,
+        picture,
       }
     ) => {
       await dbConnect();
@@ -57,6 +58,7 @@ export const userResolvers = {
         country,
         phoneNumber,
         auth0Id,
+        picture,
       });
       return user;
     },

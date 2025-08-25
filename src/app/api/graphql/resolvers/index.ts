@@ -1,5 +1,6 @@
 import { userResolvers } from "./users";
 import { feedPostResolvers } from "./feedPosts";
+import { discussionResolvers } from "./discussions";
 // import { postResolvers } from "post.js";
 // import other resolver files as you add more resources
 
@@ -13,6 +14,7 @@ export const resolvers = {
   Query: {
     ...userResolvers.Query,
     ...feedPostResolvers.Query,
+    ...discussionResolvers.Query,
     // ...postResolvers.Query,
     // ...otherResolvers.Query
   },

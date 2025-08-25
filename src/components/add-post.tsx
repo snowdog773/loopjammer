@@ -48,10 +48,7 @@ export function AddPost() {
   };
 
   return (
-    <Card className="w-full max-w-xl mx-auto mb-6 rounded-2xl shadow-sm">
-      <CardHeader>
-        <CardTitle className="text-lg">Create a Post</CardTitle>
-      </CardHeader>
+    <Card className="w-full  mx-auto mb-2 rounded-2xl shadow-sm">
       <CardContent>
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">
           <Textarea

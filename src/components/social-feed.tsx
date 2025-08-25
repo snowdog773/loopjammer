@@ -25,11 +25,15 @@ export function SocialFeed() {
   }, [data]);
   console.log("Feed Posts:", feedPosts);
   return (
-    <div className="flex flex-col items-center p-4">
+    <div className="flex flex-col items-center p-4 h-screen">
       <AddPost />
-      {data?.feedPosts.map((post: any) => (
-        <FeedPost key={post._id} {...post} />
-      ))}
+
+      {/* Scrollable Feed Container */}
+      <div className="w-full  flex-1 overflow-y-auto space-y-4 mt-4">
+        {data?.feedPosts.map((post: any) => (
+          <FeedPost key={post._id} {...post} />
+        ))}
+      </div>
     </div>
   );
 }

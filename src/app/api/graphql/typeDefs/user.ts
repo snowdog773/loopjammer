@@ -14,6 +14,7 @@ export const userTypeDefs = `
     country: String
     phoneNumber: String
     auth0Id: String
+    picture: String
   }
 
   type Query {
@@ -24,6 +25,6 @@ export const userTypeDefs = `
 
   
   type Mutation {
-   createUser(name: String!, userName: String!, email: String!, title: String, firstName: String, lastName: String, address1: String, address2: String, city: String, postCode: String, country: String, phoneNumber: String, auth0Id: String): User!
+   createUser(name: String!, userName: String!, email: String!, title: String, firstName: String, lastName: String, address1: String, address2: String, city: String, postCode: String, country: String, phoneNumber: String, auth0Id: String, picture: String): User!
   }
 `;

@@ -4,72 +4,16 @@ import { useAuth0 } from "@auth0/auth0-react";
 import { useEffect, useState } from "react";
 import { gql, useQuery, useMutation } from "@apollo/client";
 import { useRouter } from "next/navigation";
-
+import { useSelector, useDispatch } from "react-redux";
 import SignupForm, { SignupFormData } from "./components/signup-form";
 import LoadingScreen from "./components/loading-screen";
 import RedirectScreen from "./components/redirect-screen";
-
-// GraphQL Queries and Mutations
-const GET_USER_BY_EMAIL = gql`
-  query GetUserByEmail($email: String!) {
-    userByEmail(email: $email) {
-      _id
-      name
-      email
-    }
-  }
-`;
-
-const CREATE_USER = gql`
-  mutation CreateUser(
-    $name: String!
-    $userName: String!
-    $email: String!
-    $title: String
-    $firstName: String
-    $lastName: String
-    $address1: String
-    $address2: String
-    $city: String
-    $postCode: String
-    $country: String
-    $phoneNumber: String
-    $auth0Id: String
-  ) {
-    createUser(
-      name: $name
-      userName: $userName
-      email: $email
-      title: $title
-      firstName: $firstName
-      lastName: $lastName
-      address1: $address1
-      address2: $address2
-      city: $city
-      postCode: $postCode
-      country: $country
-      phoneNumber: $phoneNumber
-      auth0Id: $auth0Id
-    ) {
-      _id
-      name
-      userName
-      email
-      title
-      firstName
-      lastName
-      address1
-      address2
-      city
-      postCode
-      country
-      phoneNumber
-      auth0Id
-    }
-  }
-`;
+import { GET_USER_BY_EMAIL } from "@/graphql/queries/getUserByEmail";
+import { CREATE_USER } from "@/graphql/mutations/createUser";
+import { setIsLoggedIn, setUserInfo } from "@/store/slices/userSlice";
 
 export default function SignupPage() {
+  const dispatch = useDispatch();
   const router = useRouter();
   const { isAuthenticated, isLoading, user } = useAuth0();
   const [isExistingUser, setIsExistingUser] = useState(false);
@@ -110,6 +54,8 @@ export default function SignupPage() {
   // Handle redirect for existing users
   useEffect(() => {
     if (isAuthenticated && data?.userByEmail) {
+      dispatch(setIsLoggedIn(true));
+      dispatch(setUserInfo(data.userByEmail));
       const redirectTimer = setTimeout(() => {
         router.push("/");
       }, 500);
@@ -138,6 +84,7 @@ export default function SignupPage() {
           country: formData.country,
           phoneNumber: formData.phoneNumber,
           auth0Id: user?.sub,
+          picture: user?.picture || "",
         },
       });
     } catch (error) {
