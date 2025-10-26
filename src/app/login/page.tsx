@@ -25,6 +25,7 @@ export default function SignupPage() {
     },
     skip: !isAuthenticated || !user?.email,
     onCompleted: (data) => {
+      console.log("data", data);
       if (data?.userByEmail) {
         console.log("Existing user found:", data.userByEmail);
         setIsExistingUser(true);

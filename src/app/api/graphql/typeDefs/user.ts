@@ -1,3 +1,5 @@
+import { MenuIcon } from "lucide-react";
+
 export const userTypeDefs = `
   type User {
     _id: ID!

@@ -2,7 +2,7 @@ import mongoose, { Schema, Document, Model, Types } from "mongoose";
 
 export interface IThread extends Document {
   title: string;
-  author: string;
+  auth0Id: string;
   content: string;
   categoryId: Types.ObjectId; // reference to Category
   createdAt: Date;
@@ -12,7 +12,7 @@ export interface IThread extends Document {
 const ThreadSchema: Schema = new Schema<IThread>(
   {
     title: { type: String, required: true },
-    author: { type: String, required: true },
+    auth0Id: { type: String, required: true },
     content: { type: String, required: true },
     categoryId: {
       type: Schema.Types.ObjectId,

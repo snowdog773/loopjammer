@@ -3,6 +3,7 @@ import loopReducer from "./slices/loopSlice";
 import engineReducer from "./slices/engineSlice";
 import instrumentsReducer from "./slices/instrumentsSlice";
 import userReducer from "./slices/userSlice";
+import discussionReducer from "./slices/discussionSlice";
 
 export const store = configureStore({
   reducer: {
@@ -10,5 +11,6 @@ export const store = configureStore({
     engine: engineReducer,
     instruments: instrumentsReducer,
     user: userReducer,
+    discussion: discussionReducer,
   },
 });

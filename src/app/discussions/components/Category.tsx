@@ -1,29 +1,24 @@
-import ThreadItem from "./ThreadItem";
-
-interface Thread {
-  id: number;
-  title: string;
-  content: string;
-  categoryId: string;
-  author: string;
-}
-
+import Link from "next/link";
+import slugify from "@/utils/slugify";
 export interface CategoryProps {
   _id: string;
   category: string;
   description: string;
 }
 
-export default function Category({ category, description }: CategoryProps) {
+export default function Category({
+  category,
+  description,
+  _id,
+}: CategoryProps) {
+  const slug = slugify(category);
+
   return (
-    <section className="space-y-3">
-      <h2 className="text-2xl font-semibold">{category}</h2>
-      <p>{description}</p>
-      {/* <ul className="space-y-2 pl-4 border-l border-gray-200">
-        {threads?.map((thread) => (
-          <ThreadItem key={thread.id} thread={thread} />
-        ))}
-      </ul> */}
-    </section>
+    <Link href={`/discussions/${slug}?id=${_id}`} className="block">
+      <section className="space-y-3 p-4 rounded-2xl border border-gray-200 hover:shadow-md transition-shadow cursor-pointer">
+        <h2 className="text-2xl font-semibold">{category}</h2>
+        <p className="text-gray-600">{description}</p>
+      </section>
+    </Link>
   );
 }
