@@ -33,6 +33,7 @@ export default function ThreadItem({
   user,
   isAuthenticated,
 }: ThreadProps) {
+  const { loginWithRedirect } = useAuth0();
   const [createThread] = useMutation(CREATE_THREAD);
 
   const [showReplies, setShowReplies] = useState(false);
@@ -105,7 +106,17 @@ export default function ThreadItem({
               </button>
             </>
           ) : (
-            <Button onClick={() => redirect("../login")}>Login to Reply</Button>
+            <Button
+              onClick={() =>
+                loginWithRedirect({
+                  authorizationParams: {
+                    redirect_uri: `${window.location.origin}/login`,
+                  },
+                })
+              }
+            >
+              Login to Reply
+            </Button>
           )}
         </div>
       )}

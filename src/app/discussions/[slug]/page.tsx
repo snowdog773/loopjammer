@@ -18,7 +18,7 @@ export default function CategoryPage() {
   const searchParams = useSearchParams();
 
   const id = searchParams.get("id");
-  const { user, isAuthenticated } = useAuth0();
+  const { user, isAuthenticated, loginWithRedirect } = useAuth0();
   const {
     data: discussionsData,
     loading: discussionsLoading,
@@ -85,7 +85,16 @@ export default function CategoryPage() {
             Submit
           </Button>
         ) : (
-          <Button className="self-end" onClick={() => redirect("../login")}>
+          <Button
+            className="self-end"
+            onClick={() =>
+              loginWithRedirect({
+                authorizationParams: {
+                  redirect_uri: `${window.location.origin}/login`,
+                },
+              })
+            }
+          >
             Login to Post
           </Button>
         )}

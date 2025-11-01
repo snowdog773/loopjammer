@@ -60,7 +60,13 @@ export function NavUser() {
         <SidebarMenuItem>
           <SidebarMenuButton
             size="lg"
-            onClick={() => loginWithRedirect()}
+            onClick={() =>
+              loginWithRedirect({
+                authorizationParams: {
+                  redirect_uri: `${window.location.origin}/login`,
+                },
+              })
+            }
             className="hover:bg-sidebar-accent hover:text-sidebar-accent-foreground cursor-pointer"
           >
             <Avatar className="h-8 w-8 rounded-lg">

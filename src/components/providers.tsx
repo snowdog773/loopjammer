@@ -19,10 +19,10 @@ const Providers: React.FC<ProvidersProps> = ({ children }) => (
     clientId={process.env.NEXT_PUBLIC_AUTH0_CLIENT_ID!}
     authorizationParams={{
       redirect_uri:
-        typeof window !== "undefined"
-          ? `${window.location.origin}/login`
-          : undefined,
+        typeof window !== "undefined" ? window.location.origin : undefined,
     }}
+    cacheLocation="localstorage"
+    useRefreshTokens={true}
   >
     <ReduxProvider store={store}>
       <AudioProvider>
