@@ -11,9 +11,10 @@ import { GET_THREADS_BY_CATEGORY } from "@/graphql/queries/getThreads";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
+import { redirect } from "next/navigation";
+import ThreadItem from "./components/ThreadItem";
 
 export default function CategoryPage() {
-  //   const params = useParams<{ slug: string }>();
   const searchParams = useSearchParams();
 
   const id = searchParams.get("id");
@@ -23,6 +24,10 @@ export default function CategoryPage() {
     loading: discussionsLoading,
     error: discussionsError,
   } = useQuery(GET_DISCUSSIONS);
+  const discussion =
+    !discussionsLoading && !discussionsError
+      ? discussionsData.discussions.find((e: any) => id === e._id)
+      : null;
   const {
     data: threadsData,
     loading: threadsLoading,
@@ -33,20 +38,14 @@ export default function CategoryPage() {
   });
 
   const [createThread] = useMutation(CREATE_THREAD);
-  const discussion =
-    !discussionsLoading && !discussionsError
-      ? discussionsData.discussions.find((e: any) => id === e._id)
-      : null;
 
   const [newPost, setNewPost] = useState("");
   const [newTitle, setNewTitle] = useState("");
-  if (!id) {
-    notFound(); // we require id for the query
-  }
 
   const handleSubmit = async () => {
-    if (!newPost.trim() || !newTitle.trim()) return;
-
+    console.log(`Submitting new post:`, newPost);
+    if (!newPost.trim() && !newTitle.trim()) return;
+    console.log("passed empty field check");
     await createThread({
       variables: {
         input: {
@@ -54,10 +53,12 @@ export default function CategoryPage() {
           auth0Id: user?.sub,
           content: newPost,
           categoryId: id, // pass a real categoryId here
+          replyTo: null,
         },
       },
     });
-    // setNewPost("");
+    setNewPost("");
+    setNewTitle("");
     refetch();
   };
 
@@ -80,28 +81,27 @@ export default function CategoryPage() {
           rows={3} // 3 lines
         />
         {isAuthenticated ? (
-          <Button onClick={handleSubmit} className="self-end">
+          <Button onClick={() => handleSubmit()} className="self-end">
             Submit
           </Button>
         ) : (
-          <p className="text-red-500">Please log in to create a thread.</p>
+          <Button className="self-end" onClick={() => redirect("../login")}>
+            Login to Post
+          </Button>
         )}
       </div>
 
       <ul className="space-y-3">
-        {console.log("Threads Data:", threadsData)}
         {threadsData &&
           !threadsError &&
           !threadsLoading &&
           threadsData.threads.map((thread: any) => (
-            <li
+            <ThreadItem
               key={thread._id}
-              className="p-4 border rounded-xl hover:shadow-md transition"
-            >
-              <h3 className="font-semibold">{thread.title}</h3>
-              <p className="mt-2">{thread.content}</p>
-              <p className="text-sm text-gray-500">By {thread.user.userName}</p>
-            </li>
+              thread={thread}
+              user={user}
+              isAuthenticated={isAuthenticated}
+            />
           ))}
       </ul>
     </section>

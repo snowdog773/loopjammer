@@ -23,7 +23,7 @@ export default function SignupPage() {
     variables: {
       email: user?.email || "",
     },
-    skip: !isAuthenticated || !user?.email,
+    skip: !isAuthenticated || isLoading || !user?.email,
     onCompleted: (data) => {
       console.log("data", data);
       if (data?.userByEmail) {

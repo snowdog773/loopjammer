@@ -11,5 +11,6 @@ export const typeDefs = mergeTypeDefs([
   feedPostTypeDefs,
   discussionTypeDefs,
   threadTypeDefs,
+
   //   postTypeDefs,
 ]);

@@ -17,6 +17,7 @@ export const userTypeDefs = `
     phoneNumber: String
     auth0Id: String
     picture: String
+    createdAt: String
   }
 
   type Query {

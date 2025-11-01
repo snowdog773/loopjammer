@@ -7,13 +7,15 @@ export interface IThread extends Document {
   categoryId: Types.ObjectId; // reference to Category
   createdAt: Date;
   updatedAt: Date;
+  replyTo?: string | null;
 }
 
 const ThreadSchema: Schema = new Schema<IThread>(
   {
-    title: { type: String, required: true },
+    title: { type: String, default: "" },
     auth0Id: { type: String, required: true },
     content: { type: String, required: true },
+    replyTo: { type: String, default: null },
     categoryId: {
       type: Schema.Types.ObjectId,
       ref: "Category", // reference the Category model
