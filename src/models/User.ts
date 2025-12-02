@@ -17,6 +17,7 @@ export interface IUser extends Document {
   picture?: string;
   createdAt?: Date;
   updatedAt?: Date;
+  postCount?: number;
 }
 
 const UserSchema: Schema<IUser> = new Schema(
@@ -35,6 +36,7 @@ const UserSchema: Schema<IUser> = new Schema(
     phoneNumber: { type: String },
     auth0Id: { type: String },
     picture: { type: String },
+    postCount: { type: Number, default: 0 },
   },
   { timestamps: true }
 );

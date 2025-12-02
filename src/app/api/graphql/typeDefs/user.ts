@@ -18,6 +18,7 @@ export const userTypeDefs = `
     auth0Id: String
     picture: String
     createdAt: String
+    postCount: Int
   }
 
   type Query {

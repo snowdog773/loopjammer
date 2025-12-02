@@ -12,6 +12,7 @@ export const GET_THREADS_BY_CATEGORY = gql`
       user {
         userName
         picture
+        postCount
       }
     }
   }
@@ -28,6 +29,7 @@ export const GET_THREADS_AS_REPLIES = gql`
       user {
         userName
         picture
+        postCount
       }
     }
   }

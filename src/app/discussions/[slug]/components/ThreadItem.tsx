@@ -2,11 +2,10 @@ import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { useAuth0, User } from "@auth0/auth0-react";
 import { useMutation, useQuery } from "@apollo/client";
-import { redirect } from "next/navigation";
+
 import UserDetails from "./UserDetails";
 import ThreadReplies from "./ThreadReplies";
 import { CREATE_THREAD } from "@/graphql/mutations/addThread";
-import { GET_THREADS_AS_REPLIES } from "@/graphql/queries/getThreads";
 
 export interface ThreadItemProps {
   thread: {
@@ -18,6 +17,7 @@ export interface ThreadItemProps {
     user: {
       userName: string;
       picture: string;
+      postCount: number;
     } | null;
   };
 }

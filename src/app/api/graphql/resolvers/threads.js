@@ -1,4 +1,5 @@
 import DiscussionThread from "../../../../models/DiscussionThread"; // adjust path
+import { User } from "../../../../models/User";
 import { dbConnect } from "../../../../lib/mongoose";
 import { stringToObjectId } from "../../../../utils/stringToObjectId";
 export const threadResolvers = {
@@ -87,6 +88,10 @@ export const threadResolvers = {
         ...input,
       });
       await newThread.save();
+      await User.findOneAndUpdate(
+        { auth0Id: input.auth0Id },
+        { $inc: { postCount: 1 } }
+      );
       return newThread;
     },
   },
