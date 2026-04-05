@@ -3,14 +3,17 @@ services:
     build: .
     container_name: loop-jammer
     restart: always
+    # 1. Tell the service to use this network
     networks:
       - proxy-nw
     expose:
       - 3000
     environment:
-      # 1. Tell the proxy which domain to listen for
-      - VIRTUAL_HOST=loop-jammer.pitans.co.uk
-      # 2. Tell the proxy to hit port 3000 instead of 80
+      # Replace with your actual domain or IP
+      - VIRTUAL_HOST=loopjammer.yourdomain.com
       - VIRTUAL_PORT=3000
-      # 3. If you use Let's Encrypt for SSL:
-      - LETSENCRYPT_HOST=loop-jammer.pitans.co.uk
+
+# 2. YOU ARE MISSING THIS BLOCK BELOW
+networks:
+  proxy-nw:
+    external: true
