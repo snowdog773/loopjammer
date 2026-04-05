@@ -7,11 +7,10 @@ services:
       - proxy-nw
     expose:
       - 3000
-      # If your proxy needs to know which port to hit,
-      # some setups use an environment variable:
-      # environment:
+    environment:
+      # 1. Tell the proxy which domain to listen for
+      - VIRTUAL_HOST=loop-jammer.pitans.co.uk
+      # 2. Tell the proxy to hit port 3000 instead of 80
       - VIRTUAL_PORT=3000
-
-networks:
-  proxy-nw:
-    external: true
+      # 3. If you use Let's Encrypt for SSL:
+      - LETSENCRYPT_HOST=loop-jammer.pitans.co.uk
