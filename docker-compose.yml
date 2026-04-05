@@ -7,10 +7,10 @@ services:
       - proxy-nw
     expose:
       - 3000
-    # If your proxy needs to know which port to hit,
-    # some setups use an environment variable:
-    # environment:
-    #   - VIRTUAL_PORT=3000
+      # If your proxy needs to know which port to hit,
+      # some setups use an environment variable:
+      # environment:
+      - VIRTUAL_PORT=3000
 
 networks:
   proxy-nw:
