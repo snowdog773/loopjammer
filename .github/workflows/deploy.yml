@@ -1,0 +1,54 @@
+name: Deploy Loop Jammer
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.HOST }}
+          username: ${{ secrets.USERNAME }}
+          key: ${{ secrets.SSH_KEY }}
+          script: |
+            # 1. Configuration & Variables
+            APP_DIR=~/apps/loop-jammer
+            REPO_URL="git@github.com:${{ github.repository }}.git"
+
+
+
+
+
+            # Ensure GitHub is a trusted host to prevent interactive prompts
+            mkdir -p ~/.ssh
+            ssh-keyscan -t rsa github.com >> ~/.ssh/known_hosts
+
+            # 4. Clone or Update Repository
+            if [ ! -d "$APP_DIR/.git" ]; then
+              echo "First time setup: Cloning repository..."
+              git clone $REPO_URL $APP_DIR
+            fi
+
+            cd $APP_DIR
+            echo "Updating code from main branch..."
+            git fetch --all
+            git reset --hard origin/main
+
+            # 5. Container Lifecycle Management
+            # Stop and remove existing container to ensure a clean build/port binding
+            echo "Clearing existing container instance..."
+            docker rm -f loop-jammer || true
+
+            # 6. Build and Launch
+            # --build: Forces Docker to re-run the Next.js build stage
+            # --remove-orphans: Cleans up any stray containers from the stack
+            echo "Starting Docker Compose build and deployment..."
+            docker compose up -d --build --remove-orphans
+
+            # 7. Post-Deployment Cleanup
+            # Remove unused images to save disk space on the server
+            docker image prune -f
