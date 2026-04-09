@@ -3,7 +3,7 @@ services:
     build:
       context: .
       args:
-        - NEXT_PUBLIC_AUTH0_CLIENTID=${NEXT_PUBLIC_AUTH0_CLIENTID}
+        - NEXT_PUBLIC_AUTH0_CLIENT_ID=${NEXT_PUBLIC_AUTH0_CLIENT_ID}
         - NEXT_PUBLIC_AUTH0_DOMAIN=${NEXT_PUBLIC_AUTH0_DOMAIN}
     container_name: loop-jammer
     restart: always
