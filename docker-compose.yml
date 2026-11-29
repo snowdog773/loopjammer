@@ -9,12 +9,40 @@ services:
     restart: always
     networks:
       - proxy-nw
+      - db-internal
     expose:
       - 3000
     environment:
-      - VIRTUAL_HOST=loopjammer.pitans.co.uk
-      - VIRTUAL_PORT=3000
+      VIRTUAL_HOST: loopjammer.pitans.co.uk
+      VIRTUAL_PORT: "3000"
+
+  postgres:
+    image: postgres:17-alpine
+    container_name: loop-jammer-postgres
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-loopjammer}
+      POSTGRES_USER: ${POSTGRES_USER:-loopjammer}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env or the deployment environment}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${POSTGRES_TUNNEL_PORT:-5433}:5432"
+    networks:
+      - db-internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
 networks:
   proxy-nw:
     external: true
+  db-internal:
+    driver: bridge
+    internal: true
+
+volumes:
+  postgres-data:

@@ -28,10 +28,11 @@ const AudioContext = createContext<{
 
 export const AudioProvider = ({ children }: { children: React.ReactNode }) => {
   const engineRef = useRef<AudioEngine | null>(null);
+  const initializationPromiseRef = useRef<Promise<void> | null>(null);
   const [isInitialized, setIsInitialized] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [instruments, setInstruments] = useState<Map<string, any>>(new Map());
-  console.log(instruments);
+
   useEffect(() => {
     if (!engineRef.current) {
       engineRef.current = new AudioEngine();
@@ -43,32 +44,43 @@ export const AudioProvider = ({ children }: { children: React.ReactNode }) => {
     };
   }, []);
 
+  const initializeEngine = useCallback(async () => {
+    const engine = engineRef.current;
+    if (!engine) {
+      throw new Error("Audio engine is not available");
+    }
+    if (!initializationPromiseRef.current) {
+      initializationPromiseRef.current = engine.initialize().catch((error) => {
+        initializationPromiseRef.current = null;
+        throw error;
+      });
+    }
+    await initializationPromiseRef.current;
+    setIsInitialized(true);
+  }, []);
+
   const playNote = useCallback(
     async (note: string, instrumentId: string) => {
-      console.log("playNote called in context", note, instrumentId);
       if (!isInitialized) {
-        await engineRef.current?.initialize();
-        setIsInitialized(true);
+        await initializeEngine();
       }
       engineRef.current?.playNote(note, instrumentId);
     },
-    [isInitialized, engineRef]
+    [initializeEngine, isInitialized]
   );
 
   const startArpeggio = useCallback(
     async (instrumentId: string) => {
       if (!isInitialized) {
-        await engineRef.current?.initialize();
-        setIsInitialized(true);
-        setIsPlaying(true);
+        await initializeEngine();
       }
       engineRef.current?.startArpeggio(instrumentId);
+      setIsPlaying(true);
     },
-    [isInitialized, engineRef]
+    [initializeEngine, isInitialized]
   );
 
   const stopPlayback = useCallback(() => {
-    console.log("stopPlayback called in context");
     if (engineRef.current) {
       engineRef.current.stop();
       setIsPlaying(false);
@@ -76,19 +88,16 @@ export const AudioProvider = ({ children }: { children: React.ReactNode }) => {
   }, [engineRef]);
 
   const createInstrument = async (type: string, options?: any) => {
-    console.log("context createInstrument called", type, options);
     if (!isInitialized) {
-      await engineRef.current?.initialize();
-      setIsInitialized(true);
-
-      engineRef.current?.createInstrument(type, options);
+      await initializeEngine();
+    }
+    await engineRef.current?.createInstrument(type, options);
+    if (options?.id) {
       setInstruments((prev) => new Map(prev).set(options.id, options));
     }
   };
   const removeInstrument = useCallback(
     (instrumentId: string) => {
-      console.log("removeInstrument called in context", instrumentId);
-
       engineRef.current?.removeInstrument(instrumentId);
     },
     [engineRef]
@@ -96,10 +105,8 @@ export const AudioProvider = ({ children }: { children: React.ReactNode }) => {
 
   const updateInstrument = useCallback(
     async (instrumentId: string, param: any, value: any) => {
-      console.log("updateInstrument called in context", instrumentId);
       if (!isInitialized) {
-        await engineRef.current?.initialize();
-        setIsInitialized(true);
+        await initializeEngine();
       }
       engineRef.current?.updateInstrument(instrumentId, param, value);
       setInstruments((prev) => {
@@ -112,13 +119,12 @@ export const AudioProvider = ({ children }: { children: React.ReactNode }) => {
         return updatedInstruments;
       });
     },
-    [engineRef]
+    [initializeEngine, isInitialized]
   );
 
   const panVolMaster = useCallback(
     (pan: number, volume: number) => {
       if (!engineRef.current) return;
-      console.log("panVolMaster called in context", pan, volume);
       engineRef.current.panVolMaster(pan, volume);
     },
     [engineRef]

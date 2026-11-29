@@ -24,24 +24,24 @@ export default function Page() {
   const instrument = instruments.get("audition") || null;
   console.log("Current Instrument:", instrument);
 
-  const handlePlay = () => {
+  const handlePlay = async () => {
     if (!instrument) {
-      createInstrument("piano", {
+      await createInstrument("piano", {
         ...envelope,
         id: "audition",
       });
     }
-    playNote("C4", "audition");
+    await playNote("C4", "audition");
   };
 
-  const handleArpeggio = () => {
+  const handleArpeggio = async () => {
     if (!instrument) {
-      createInstrument("piano", {
+      await createInstrument("piano", {
         ...envelope,
         id: "audition",
       });
     }
-    startArpeggio("audition");
+    await startArpeggio("audition");
   };
 
   // --- Debounced update ---

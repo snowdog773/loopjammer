@@ -29,6 +29,36 @@ To learn more about Next.js, take a look at the following resources:
 
 You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
 
+## PostgreSQL for DAW projects
+
+Docker Compose starts a PostgreSQL 17 service with a named volume for persistent data. The app and database communicate over a private Docker network; PostgreSQL is not attached to the public proxy network.
+
+Set `POSTGRES_PASSWORD` in a root `.env` file or the deployment environment before starting Compose. Keep this secret out of source control. Compose reads `.env`, not Next.js's `.env.local`. `POSTGRES_DB` and `POSTGRES_USER` default to `loopjammer`; `POSTGRES_TUNNEL_PORT` defaults to `5433`.
+
+For GitHub Actions deployments, add a repository secret named `POSTGRES_PASSWORD` under **Settings → Secrets and variables → Actions → Repository secrets**. The deploy workflow writes it to the server's `.env` file on each deploy. Use a strong random password containing only letters and numbers so it is safe in the Compose dotenv file.
+
+To start only the database for local testing:
+
+```bash
+docker compose up -d postgres
+```
+
+Start the app and database with:
+
+```bash
+docker compose up -d --build
+```
+
+The database port is bound to the Docker host's loopback interface only. To connect from a development machine to a remote Docker host, forward it over SSH:
+
+```bash
+ssh -N -L 5433:127.0.0.1:5433 <ssh-user>@<docker-host>
+```
+
+Then connect your database client to `127.0.0.1:5433` using the configured database name, user, and password. Keep the SSH session open while testing. Do not publish PostgreSQL port 5432 to the public network.
+
+The app can reach the database at the Docker hostname `postgres` on the private network. PostgreSQL connection code and credentials will be wired into the app when DAW persistence is implemented. Existing social GraphQL features continue to use MongoDB and do not depend on PostgreSQL.
+
 ## Deploy on Vercel
 
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.

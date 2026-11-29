@@ -18,6 +18,8 @@ export class SubtractiveSynth {
         release: release || 1.0,
       },
     });
+    this.oscillatorGain = new Tone.Gain(1);
+    this.oscillatorChangeTimeout = null;
     this.filter = new Tone.Filter({
       type: "lowpass",
       frequency: 1000,
@@ -28,7 +30,8 @@ export class SubtractiveSynth {
   }
 
   connect(destination) {
-    this.synth.connect(this.filter);
+    this.synth.connect(this.oscillatorGain);
+    this.oscillatorGain.connect(this.filter);
     this.filter.connect(destination);
   }
 
@@ -42,7 +45,13 @@ export class SubtractiveSynth {
   }
 
   dispose() {
+    if (this.oscillatorChangeTimeout) {
+      clearTimeout(this.oscillatorChangeTimeout);
+      this.oscillatorChangeTimeout = null;
+    }
     this.synth.dispose();
+    this.oscillatorGain.dispose();
+    this.filter.dispose();
   }
 
   setParams(param, value) {
@@ -75,12 +84,24 @@ export class SubtractiveSynth {
   }
 
   setOscillatorType(type) {
-    // PolySynth has a "set" method to update all voices
-    this.synth.set({
-      oscillator: {
-        type,
-      },
-    });
+    const gain = this.oscillatorGain.gain;
+    const now = Tone.now();
+    gain.cancelAndHoldAtTime(now);
+    gain.rampTo(0, 0.015, now);
+
+    if (this.oscillatorChangeTimeout) {
+      clearTimeout(this.oscillatorChangeTimeout);
+    }
+
+    this.oscillatorChangeTimeout = setTimeout(() => {
+      this.synth.set({
+        oscillator: {
+          type,
+        },
+      });
+      gain.rampTo(1, 0.02);
+      this.oscillatorChangeTimeout = null;
+    }, 20);
   }
 
   setEnvelope(param, value) {
@@ -100,13 +121,13 @@ export class SubtractiveSynth {
     // Update the filter parameters
     switch (param) {
       case "filterFrequency":
-        this.filter.frequency.rampTo(value, 0.3);
+        this.filter.frequency.rampTo(value, 0.05);
         break;
       case "filterType":
         this.filter.type = value;
         break;
       case "filterResonance":
-        this.filter.Q.rampTo(value, 0.3);
+        this.filter.Q.rampTo(value, 0.05);
         break;
       case "filterRolloff":
         this.filter.rolloff = value;

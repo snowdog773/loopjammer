@@ -1,5 +1,5 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
+import { useState } from "react";
 import { Card, CardContent, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import Keyboard from "@/components/keyboard";
@@ -37,9 +37,9 @@ export default function Page() {
   const instrument = instruments.get("audition") || null;
   console.log("Current Instrument:", instrument);
 
-  const handlePlay = () => {
+  const handlePlay = async () => {
     if (!instrument) {
-      createInstrument("subtractive-synth", {
+      await createInstrument("subtractive-synth", {
         ...envelope,
         id: "audition",
         oscillatorType: oscillator.oscillatorType,
@@ -49,12 +49,12 @@ export default function Page() {
         filterResonance: filter.filterResonance,
       });
     }
-    playNote("C4", "audition");
+    await playNote("C4", "audition");
   };
 
-  const handleArpeggio = () => {
+  const handleArpeggio = async () => {
     if (!instrument) {
-      createInstrument("subtractive-synth", {
+      await createInstrument("subtractive-synth", {
         ...envelope,
         id: "audition",
         oscillatorType: oscillator.oscillatorType,
@@ -64,23 +64,12 @@ export default function Page() {
         filterResonance: filter.filterResonance,
       });
     }
-    startArpeggio("audition");
+    await startArpeggio("audition");
   };
-
-  // --- Throttled update ---
-  const lastUpdateTimes = useRef<{ [key: string]: number }>({});
 
   const scheduleUpdate = (param: string, value: any) => {
     if (!instrument) return;
-
-    const now = performance.now();
-    const last = lastUpdateTimes.current[param] || 0;
-
-    // Only allow update if enough time passed
-    if (now - last > 100) {
-      updateInstrument("audition", param, value);
-      lastUpdateTimes.current[param] = now;
-    }
+    updateInstrument("audition", param, value);
   };
 
   // ADSR slider change handler

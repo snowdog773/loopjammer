@@ -10,9 +10,9 @@ export default function Page() {
   const { playNote, createInstrument, removeInstrument } = useAudio();
   const instruments = useSelector((state: any) => state.engine.instruments);
 
-  const handleClick = () => {
+  const handleClick = async () => {
     if (!instruments.find((e: any) => e.id === "audition")) {
-      createInstrument("fm-synth", {
+      await createInstrument("fm-synth", {
         attack: 0.1,
         decay: 1,
         sustain: 1,
@@ -20,7 +20,7 @@ export default function Page() {
         id: "audition",
       });
     }
-    playNote("C4", "audition");
+    await playNote("C4", "audition");
   };
   return (
     <main className="flex min-h-screen items-center justify-center bg-gray-50">

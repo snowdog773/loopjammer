@@ -7,6 +7,8 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
     steps:
       - name: Deploy via SSH
         uses: appleboy/ssh-action@master
@@ -14,6 +16,7 @@ jobs:
           host: ${{ secrets.HOST }}
           username: ${{ secrets.USERNAME }}
           key: ${{ secrets.SSH_KEY }}
+          envs: POSTGRES_PASSWORD
           script: |
             # 1. Configuration & Variables
             APP_DIR=~/apps/loop-jammer
@@ -41,6 +44,7 @@ jobs:
             # --- NEW STEP: INJECT SECRETS ---
             # This creates/overwrites the .env file on the server
             echo "Injecting environment variables..."
+            umask 077
             cat <<EOF > .env
 
             AUTH0_ISSUER_BASE_URL="${{ secrets.AUTH0_ISSUER_BASE_URL }}"
@@ -48,8 +52,10 @@ jobs:
             NODE_ENV="${{ secrets.NODE_ENV }}"
             NEXT_PUBLIC_AUTH0_DOMAIN="${{ secrets.NEXT_PUBLIC_AUTH0_DOMAIN }}"
             MONGODB_URI="${{ secrets.MONGODB_URI }}"
+            POSTGRES_PASSWORD="${POSTGRES_PASSWORD}"
 
             EOF
+            chmod 600 .env
             # -------------------------------
 
             # 5. Container Lifecycle Management

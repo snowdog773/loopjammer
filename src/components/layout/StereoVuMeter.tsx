@@ -1,11 +1,9 @@
 "use client";
 import React, { useEffect, useState, useRef } from "react";
-import { useSelector } from "react-redux";
 import { useAudio } from "@/contexts/AudioContext";
 
 export default function StereoVuMeter() {
-  const { engine, isInitialized, masterMeter } = useAudio();
-  // const { masterMeter } = engine || {};
+  const { isInitialized, masterMeter } = useAudio();
   const [leftLevel, setLeftLevel] = useState(0);
   const [rightLevel, setRightLevel] = useState(0);
 
@@ -19,8 +17,7 @@ export default function StereoVuMeter() {
       const levels = masterMeter?.getValue();
 
       if (!levels || !Array.isArray(levels) || levels.length !== 2) {
-        console.error("Invalid master levels data");
-        return { left: 0, right: 0 };
+        return;
       }
       const targetL = levels[0];
       const targetR = levels[1];
@@ -39,11 +36,13 @@ export default function StereoVuMeter() {
       setRightLevel(rightRef.current);
     };
 
-    if (isInitialized) {
+    if (isInitialized && masterMeter) {
       const interval = setInterval(updateLevels, 200); // 5fps
       return () => clearInterval(interval);
     }
-  }, [isInitialized]);
+    setLeftLevel(0);
+    setRightLevel(0);
+  }, [isInitialized, masterMeter]);
 
   return (
     <div style={{ display: "flex", gap: 12 }}>

@@ -2,10 +2,10 @@ import * as Tone from "tone";
 import { SubtractiveSynth } from "../instruments/subtractiveSynth";
 import { FMSynth } from "../instruments/FMSynth";
 import { SampledInstrument } from "../instruments/sampledInstrument";
-import { th } from "zod/v4/locales";
-import { float32ToRms } from "@/utils/float32ToRms";
+
 export class AudioEngine {
   private masterBus: Tone.Channel;
+  private initializationPromise: Promise<void> | null = null;
   instruments: Map<string, any> = new Map();
   tracks: Map<string, Tone.Channel> = new Map();
 
@@ -15,21 +15,30 @@ export class AudioEngine {
     this.masterBus = new Tone.Channel();
   }
 
-  async initialize() {
+  async initialize(): Promise<void> {
+    if (this.initializationPromise) {
+      await this.initializationPromise;
+      await Tone.start();
+      return;
+    }
+
+    this.initializationPromise = this.initializeAudioGraph();
+    try {
+      await this.initializationPromise;
+    } catch (error) {
+      this.initializationPromise = null;
+      throw error;
+    }
+  }
+
+  private async initializeAudioGraph(): Promise<void> {
     await Tone.start();
-    console.log("Audio context initialized");
 
-    const limiter = new Tone.Limiter(-3);
     const compressor = new Tone.Compressor(-30, 3);
-
-    this.masterBus.disconnect();
-
+    const limiter = new Tone.Limiter(-3);
     this.masterMeter = new Tone.Meter({ normalRange: true, channelCount: 2 });
     this.masterBus.chain(compressor, limiter, this.masterMeter);
-    this.masterBus.toDestination();
-    // this.masterBus.chain(compressor, limiter);
-    // this.masterBus.connect(this.masterMeter); // tap the signal
-    // this.masterBus.toDestination();
+    this.masterMeter.toDestination();
   }
 
   playNote(note: string, instrumentId: string) {
@@ -119,10 +128,8 @@ export class AudioEngine {
       console.error("Master bus not initialized");
       return;
     }
-    this.masterBus.set({
-      pan: pan,
-      volume: volume,
-    });
+    this.masterBus.pan.rampTo(pan, 0.05);
+    this.masterBus.volume.rampTo(volume, 0.05);
   }
 
   updateInstrument(instrumentId: string, param: any, value: any) {
