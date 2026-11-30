@@ -1,6 +1,6 @@
 import { GraphQLError } from "graphql";
 import { createRemoteJWKSet, errors, jwtVerify } from "jose";
-import { DAW_API_AUDIENCE } from "@/lib/daw/constants";
+import { DAW_API_AUDIENCE, DAW_API_SCOPE } from "@/lib/daw/constants";
 
 let remoteJwks: ReturnType<typeof createRemoteJWKSet> | undefined;
 
@@ -51,6 +51,13 @@ export async function auth0SubjectFromRequest(
       issuer,
       audience: DAW_API_AUDIENCE,
     });
+    const scopes =
+      typeof payload.scope === "string" ? payload.scope.split(/\s+/) : [];
+    if (!scopes.includes(DAW_API_SCOPE)) {
+      throw new GraphQLError("Access token is missing the required DAW scope", {
+        extensions: { code: "FORBIDDEN" },
+      });
+    }
     if (!payload.sub) {
       throw new GraphQLError("Access token has no subject", {
         extensions: { code: "UNAUTHENTICATED" },

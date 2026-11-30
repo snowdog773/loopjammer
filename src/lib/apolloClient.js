@@ -5,7 +5,7 @@ import {
   InMemoryCache,
 } from "@apollo/client";
 import { setContext } from "@apollo/client/link/context";
-import { DAW_API_AUDIENCE } from "@/lib/daw/constants";
+import { DAW_API_AUDIENCE, DAW_API_SCOPE } from "@/lib/daw/constants";
 
 export function createApolloClient(getAccessTokenSilently) {
   const authLink = setContext(async (_request, context) => {
@@ -14,7 +14,10 @@ export function createApolloClient(getAccessTokenSilently) {
     }
 
     const token = await getAccessTokenSilently({
-      authorizationParams: { audience: DAW_API_AUDIENCE },
+      authorizationParams: {
+        audience: DAW_API_AUDIENCE,
+        scope: DAW_API_SCOPE,
+      },
     });
 
     return {
