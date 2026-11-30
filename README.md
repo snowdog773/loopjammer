@@ -63,7 +63,7 @@ The app reaches the database at `postgres:5432` on the private network. Numbered
 
 DAW GraphQL operations require a verified Auth0 access token; the existing social API remains usable without one. In the Auth0 Dashboard, open **Applications → APIs → Create API**, set the name to `LoopJammer API`, the identifier to `https://loopjammer-api`, and the signing algorithm to `RS256`. The identifier is public and is not a secret.
 
-Add a GitHub Actions repository secret named `AUTH0_ISSUER_BASE_URL` with the tenant issuer URL (for example, `https://your-tenant.us.auth0.com/`). The deployment workflow already writes it to the server's `.env`. The browser requests a token for the API identifier when a DAW GraphQL operation opts in with Apollo context `{ requiresDawAuth: true }`; ordinary social operations do not request or attach that token.
+Add a GitHub Actions repository secret named `AUTH0_ISSUER_BASE_URL` with the tenant issuer URL (for example, `https://your-tenant.us.auth0.com/`). The deployment workflow already writes it to the server's `.env`. The Auth0 provider requests this audience at login and uses refresh tokens with a silent-iframe fallback for existing sessions. DAW GraphQL operations attach the access token by opting in with Apollo context `{ requiresDawAuth: true }`; ordinary social operations do not attach it. If an existing session still reports a missing refresh token after deployment, sign out and back in once.
 
 ## Deploy on Vercel
 
