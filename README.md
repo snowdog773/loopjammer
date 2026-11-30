@@ -57,7 +57,13 @@ ssh -N -L 5433:127.0.0.1:5433 <ssh-user>@<docker-host>
 
 Then connect your database client to `127.0.0.1:5433` using the configured database name, user, and password. Keep the SSH session open while testing. Do not publish PostgreSQL port 5432 to the public network.
 
-The app can reach the database at the Docker hostname `postgres` on the private network. PostgreSQL connection code and credentials will be wired into the app when DAW persistence is implemented. Existing social GraphQL features continue to use MongoDB and do not depend on PostgreSQL.
+The app reaches the database at `postgres:5432` on the private network. Numbered SQL migrations in `db/migrations` run before the app starts. Existing social GraphQL features continue to use MongoDB and do not depend on PostgreSQL.
+
+### Auth0 API setup for DAW projects
+
+DAW GraphQL operations require a verified Auth0 access token; the existing social API remains usable without one. In the Auth0 Dashboard, open **Applications → APIs → Create API**, set the name to `LoopJammer API`, the identifier to `https://loopjammer-api`, and the signing algorithm to `RS256`. The identifier is public and is not a secret.
+
+Add a GitHub Actions repository secret named `AUTH0_ISSUER_BASE_URL` with the tenant issuer URL (for example, `https://your-tenant.us.auth0.com/`). The deployment workflow already writes it to the server's `.env`. The browser requests a token for the API identifier when a DAW GraphQL operation opts in with Apollo context `{ requiresDawAuth: true }`; ordinary social operations do not request or attach that token.
 
 ## Deploy on Vercel
 

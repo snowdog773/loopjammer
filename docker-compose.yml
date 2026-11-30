@@ -5,6 +5,9 @@ services:
       args:
         - NEXT_PUBLIC_AUTH0_CLIENT_ID=${NEXT_PUBLIC_AUTH0_CLIENT_ID}
         - NEXT_PUBLIC_AUTH0_DOMAIN=${NEXT_PUBLIC_AUTH0_DOMAIN}
+    depends_on:
+      postgres:
+        condition: service_healthy
     container_name: loop-jammer
     restart: always
     networks:
@@ -15,6 +18,12 @@ services:
     environment:
       VIRTUAL_HOST: loopjammer.pitans.co.uk
       VIRTUAL_PORT: "3000"
+      AUTH0_ISSUER_BASE_URL: ${AUTH0_ISSUER_BASE_URL:-}
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: ${POSTGRES_DB:-loopjammer}
+      PGUSER: ${POSTGRES_USER:-loopjammer}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env or the deployment environment}
 
   postgres:
     image: postgres:17-alpine

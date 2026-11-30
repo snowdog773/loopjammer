@@ -1,0 +1,61 @@
+import { GraphQLError } from "graphql";
+import { createRemoteJWKSet, errors, jwtVerify } from "jose";
+import { DAW_API_AUDIENCE } from "@/lib/daw/constants";
+
+let remoteJwks: ReturnType<typeof createRemoteJWKSet> | undefined;
+
+function getAuth0Config() {
+  const issuerBaseUrl = process.env.AUTH0_ISSUER_BASE_URL;
+  if (!issuerBaseUrl) {
+    throw new Error("AUTH0_ISSUER_BASE_URL is required for API authentication");
+  }
+
+  const issuer = issuerBaseUrl.endsWith("/")
+    ? issuerBaseUrl
+    : `${issuerBaseUrl}/`;
+
+  if (!remoteJwks) {
+    remoteJwks = createRemoteJWKSet(
+      new URL(".well-known/jwks.json", issuer)
+    );
+  }
+
+  return { issuer, jwks: remoteJwks };
+}
+
+export async function auth0SubjectFromRequest(
+  request: Request
+): Promise<string | null> {
+  const authorization = request.headers.get("authorization");
+  if (!authorization) {
+    return null;
+  }
+
+  const [scheme, token, ...extraParts] = authorization.trim().split(/\s+/);
+  if (scheme?.toLowerCase() !== "bearer" || !token || extraParts.length > 0) {
+    throw new GraphQLError("Invalid authorization header", {
+      extensions: { code: "UNAUTHENTICATED" },
+    });
+  }
+
+  const { issuer, jwks } = getAuth0Config();
+  try {
+    const { payload } = await jwtVerify(token, jwks, {
+      issuer,
+      audience: DAW_API_AUDIENCE,
+    });
+    if (!payload.sub) {
+      throw new GraphQLError("Access token has no subject", {
+        extensions: { code: "UNAUTHENTICATED" },
+      });
+    }
+    return payload.sub;
+  } catch (error) {
+    if (error instanceof errors.JOSEError) {
+      throw new GraphQLError("Invalid or expired access token", {
+        extensions: { code: "UNAUTHENTICATED" },
+      });
+    }
+    throw error;
+  }
+}
