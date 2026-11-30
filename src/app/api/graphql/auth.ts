@@ -5,11 +5,18 @@ import { DAW_API_AUDIENCE } from "@/lib/daw/constants";
 let remoteJwks: ReturnType<typeof createRemoteJWKSet> | undefined;
 
 function getAuth0Config() {
-  const issuerBaseUrl = process.env.AUTH0_ISSUER_BASE_URL;
-  if (!issuerBaseUrl) {
-    throw new Error("AUTH0_ISSUER_BASE_URL is required for API authentication");
+  const configuredIssuer =
+    process.env.AUTH0_ISSUER_BASE_URL?.trim() ||
+    process.env.NEXT_PUBLIC_AUTH0_DOMAIN?.trim();
+  if (!configuredIssuer) {
+    throw new Error(
+      "AUTH0_ISSUER_BASE_URL or NEXT_PUBLIC_AUTH0_DOMAIN is required for API authentication"
+    );
   }
 
+  const issuerBaseUrl = /^[a-z][a-z\d+.-]*:\/\//i.test(configuredIssuer)
+    ? configuredIssuer
+    : `https://${configuredIssuer}`;
   const issuer = issuerBaseUrl.endsWith("/")
     ? issuerBaseUrl
     : `${issuerBaseUrl}/`;

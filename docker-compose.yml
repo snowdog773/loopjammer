@@ -20,6 +20,7 @@ services:
       VIRTUAL_PORT: "3000"
       HOSTNAME: "0.0.0.0"
       AUTH0_ISSUER_BASE_URL: ${AUTH0_ISSUER_BASE_URL:-}
+      NEXT_PUBLIC_AUTH0_DOMAIN: ${NEXT_PUBLIC_AUTH0_DOMAIN:-}
       PGHOST: postgres
       PGPORT: "5432"
       PGDATABASE: ${POSTGRES_DB:-loopjammer}

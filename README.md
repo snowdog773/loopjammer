@@ -57,13 +57,23 @@ ssh -N -L 5433:127.0.0.1:5433 <ssh-user>@<docker-host>
 
 Then connect your database client to `127.0.0.1:5433` using the configured database name, user, and password. Keep the SSH session open while testing. Do not publish PostgreSQL port 5432 to the public network.
 
+For local DAW development, keep the SSH tunnel open and set these variables in `.env.local` (use the database password from your secret store):
+
+```dotenv
+PGHOST=127.0.0.1
+PGPORT=5433
+PGDATABASE=loopjammer
+PGUSER=loopjammer
+PGPASSWORD=<your database password>
+```
+
 The app reaches the database at `postgres:5432` on the private network. Numbered SQL migrations in `db/migrations` run before the app starts. Existing social GraphQL features continue to use MongoDB and do not depend on PostgreSQL.
 
 ### Auth0 API setup for DAW projects
 
 DAW GraphQL operations require a verified Auth0 access token; the existing social API remains usable without one. In the Auth0 Dashboard, open **Applications → APIs → Create API**, set the name to `LoopJammer API`, the identifier to `https://loopjammer-api`, and the signing algorithm to `RS256`. The identifier is public and is not a secret.
 
-Add a GitHub Actions repository secret named `AUTH0_ISSUER_BASE_URL` with the tenant issuer URL (for example, `https://your-tenant.us.auth0.com/`). The deployment workflow already writes it to the server's `.env`. DAW GraphQL operations request and attach a token for the API audience by opting in with Apollo context `{ requiresDawAuth: true }`; the Auth0 SDK uses refresh tokens when available and silently falls back to iframe authentication for existing sessions. Ordinary social operations do not attach an API token.
+The server validates the token issuer using `AUTH0_ISSUER_BASE_URL`; if that is unset, it uses the existing `NEXT_PUBLIC_AUTH0_DOMAIN` value. DAW GraphQL operations request and attach a token for the API audience by opting in with Apollo context `{ requiresDawAuth: true }`; the Auth0 SDK uses refresh tokens when available and silently falls back to iframe authentication for existing sessions. Ordinary social operations do not attach an API token.
 
 ## Deploy on Vercel
 
