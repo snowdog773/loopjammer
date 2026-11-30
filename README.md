@@ -31,7 +31,7 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 
 ## PostgreSQL for DAW projects
 
-Docker Compose starts a PostgreSQL 17 service with a named volume for persistent data. The app and database communicate over a private Docker network; PostgreSQL is not attached to the public proxy network.
+Docker Compose starts a PostgreSQL 17 service with a named volume for persistent data. The app and database communicate over a private internal Docker network. PostgreSQL also joins a dedicated bridge network so Docker can publish its loopback-only host port for SSH tunnels; no other service is attached to that network, and PostgreSQL is not attached to the public proxy network.
 
 Set `POSTGRES_PASSWORD` in a root `.env` file or the deployment environment before starting Compose. Keep this secret out of source control. Compose reads `.env`, not Next.js's `.env.local`. `POSTGRES_DB` and `POSTGRES_USER` default to `loopjammer`; `POSTGRES_TUNNEL_PORT` defaults to `5433`.
 

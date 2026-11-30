@@ -41,6 +41,7 @@ services:
       - "127.0.0.1:${POSTGRES_TUNNEL_PORT:-5433}:5432"
     networks:
       - db-internal
+      - db-tunnel
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 10s
@@ -54,6 +55,8 @@ networks:
   db-internal:
     driver: bridge
     internal: true
+  db-tunnel:
+    driver: bridge
 
 volumes:
   postgres-data:
