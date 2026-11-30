@@ -69,13 +69,9 @@ PGPASSWORD=<your database password>
 
 The app reaches the database at `postgres:5432` on the private network. Numbered SQL migrations in `db/migrations` run before the app starts. Existing social GraphQL features continue to use MongoDB and do not depend on PostgreSQL.
 
-### Auth0 API setup for DAW projects
+### DAW request authentication (temporary)
 
-DAW GraphQL operations require a verified Auth0 access token; the existing social API remains usable without one. In the Auth0 Dashboard, open **Applications → APIs → Create API**, set the name to `LoopJammer API`, the identifier to `https://loopjammer-api`, and the signing algorithm to `RS256`. The identifier is public and is not a secret.
-
-For least-privilege access, set the API's **User-Delegated Access** policy to **Per-app authorization** and add the `daw:access` permission to the API. Then open the LoopJammer application's **API Access** tab, edit the LoopJammer API entry, and grant `daw:access` under **User-Delegated Access**. LoopJammer requests and verifies this scope for DAW GraphQL operations; no Client Access grant is needed.
-
-The server validates the token issuer using `AUTH0_ISSUER_BASE_URL`; if that is unset, it uses the existing `NEXT_PUBLIC_AUTH0_DOMAIN` value. DAW GraphQL operations request and attach a token for the API audience by opting in with Apollo context `{ requiresDawAuth: true }`; the Auth0 SDK uses refresh tokens when available and silently falls back to iframe authentication for existing sessions. Ordinary social operations do not attach an API token.
+The Studio does not request Auth0 tokens for DAW GraphQL operations. In local development, the API middleware assigns DAW requests a shared `local-development-user` identity so project creation, editing, and branching can be developed without blocking on Auth0. This is development-only: production DAW requests remain unauthenticated and are rejected. Replace the middleware placeholder with the app's chosen authentication before enabling DAW access in production.
 
 ## Deploy on Vercel
 

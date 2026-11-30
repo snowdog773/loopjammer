@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useAuth0 } from "@auth0/auth0-react";
 import { useApolloClient, useMutation, useQuery } from "@apollo/client";
 import { nanoid } from "nanoid";
 import { GitBranch, Plus } from "lucide-react";
@@ -80,7 +79,6 @@ function createEmptyProject(title: string): ProjectDocument {
 }
 
 export default function CreatePage() {
-  const { isAuthenticated, isLoading: authLoading, loginWithRedirect } = useAuth0();
   const apolloClient = useApolloClient();
   const [projectTitle, setProjectTitle] = useState("Untitled project");
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
@@ -90,7 +88,6 @@ export default function CreatePage() {
   const [addTrackDialogOpen, setAddTrackDialogOpen] = useState(false);
   const [editingTrack, setEditingTrack] = useState<Track | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
-  const [authActionError, setAuthActionError] = useState<string | null>(null);
 
   const {
     data: projectsData,
@@ -98,8 +95,6 @@ export default function CreatePage() {
     error: projectsError,
     refetch: refetchProjects,
   } = useQuery<MyDawProjectsData>(MY_DAW_PROJECTS, {
-    skip: authLoading || !isAuthenticated,
-    context: { requiresDawAuth: true },
     fetchPolicy: "cache-and-network",
   });
   const projects = useMemo(
@@ -122,7 +117,6 @@ export default function CreatePage() {
   } = useQuery<DawProjectBranchesData>(DAW_PROJECT_BRANCHES, {
     variables: { projectId: activeProjectId ?? "" },
     skip: !activeProjectId,
-    context: { requiresDawAuth: true },
     fetchPolicy: "cache-and-network",
   });
   const branchesAreCurrent =
@@ -161,7 +155,6 @@ export default function CreatePage() {
   } = useQuery<DawBranchHeadData>(DAW_BRANCH_HEAD, {
     variables: { branchId: activeBranchId ?? "" },
     skip: !activeBranchId,
-    context: { requiresDawAuth: true },
     fetchPolicy: "cache-and-network",
   });
   const currentRevision =
@@ -173,21 +166,15 @@ export default function CreatePage() {
   const [createDawProject, { loading: creatingProject }] = useMutation<
     CreateDawProjectData,
     { snapshot: ProjectDocument }
-  >(CREATE_DAW_PROJECT, {
-    context: { requiresDawAuth: true },
-  });
+  >(CREATE_DAW_PROJECT);
   const [createDawBranch, { loading: creatingBranch }] = useMutation<
     CreateDawBranchData,
     { projectId: string; name: string; fromRevisionId?: string | null }
-  >(CREATE_DAW_BRANCH, {
-    context: { requiresDawAuth: true },
-  });
+  >(CREATE_DAW_BRANCH);
   const [saveDawRevision, { loading: savingRevision }] = useMutation<
     SaveDawRevisionData,
     { branchId: string; snapshot: ProjectDocument; parentRevisionIds: string[] }
-  >(SAVE_DAW_REVISION, {
-    context: { requiresDawAuth: true },
-  });
+  >(SAVE_DAW_REVISION);
 
   const handleCreateProject = async (
     event: React.FormEvent<HTMLFormElement>
@@ -355,15 +342,6 @@ export default function CreatePage() {
     }
   };
 
-  const handleLogin = async () => {
-    setAuthActionError(null);
-    try {
-      await loginWithRedirect();
-    } catch (error) {
-      setAuthActionError(getErrorMessage(error));
-    }
-  };
-
   const queryError =
     projectsError?.message ??
     branchesError?.message ??
@@ -378,33 +356,6 @@ export default function CreatePage() {
     (TICKS_PER_QUARTER_NOTE * 4 * snapshot.timeSignature.numerator) /
       snapshot.timeSignature.denominator;
   const bars = 4;
-
-  if (authLoading) {
-    return (
-      <main className="flex min-h-[70vh] items-center justify-center p-8 text-sm text-muted-foreground">
-        Checking your account…
-      </main>
-    );
-  }
-
-  if (!isAuthenticated) {
-    return (
-      <main className="flex min-h-[70vh] items-center justify-center p-6">
-        <section className="w-full max-w-lg space-y-4 rounded-xl border bg-card p-8 text-center shadow-sm">
-          <h1 className="text-2xl font-semibold">Create a project</h1>
-          <p className="text-sm text-muted-foreground">
-            Sign in to create projects and save your DAW arrangements.
-          </p>
-          {authActionError && (
-            <p className="text-sm text-destructive" role="alert">
-              {authActionError}
-            </p>
-          )}
-          <Button onClick={() => void handleLogin()}>Sign in</Button>
-        </section>
-      </main>
-    );
-  }
 
   return (
     <main className="min-h-screen bg-background">
@@ -487,8 +438,7 @@ export default function CreatePage() {
           <section className="mx-auto w-full max-w-xl rounded-xl border bg-card p-6 text-center">
             <h2 className="font-semibold">Projects could not be loaded</h2>
             <p className="mt-2 text-sm text-muted-foreground">
-              Check your Auth0 API configuration and database connection, then
-              retry.
+              Check the database connection, then retry.
             </p>
             <Button
               type="button"

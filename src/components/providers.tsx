@@ -1,7 +1,7 @@
 "use client";
 
 import React, { ReactNode, useMemo } from "react";
-import { Auth0Provider, useAuth0 } from "@auth0/auth0-react";
+import { Auth0Provider } from "@auth0/auth0-react";
 import { Provider as ReduxProvider } from "react-redux";
 import { ApolloProvider } from "@apollo/client";
 import { AudioProvider } from "@/contexts/AudioContext";
@@ -13,12 +13,8 @@ interface ProvidersProps {
   children: ReactNode;
 }
 
-function AuthenticatedApolloProvider({ children }: ProvidersProps) {
-  const { getAccessTokenSilently } = useAuth0();
-  const client = useMemo(
-    () => createApolloClient(getAccessTokenSilently),
-    [getAccessTokenSilently]
-  );
+function ApolloClientProvider({ children }: ProvidersProps) {
+  const client = useMemo(() => createApolloClient(), []);
 
   return <ApolloProvider client={client}>{children}</ApolloProvider>;
 }
@@ -37,7 +33,7 @@ const Providers: React.FC<ProvidersProps> = ({ children }) => (
   >
     <ReduxProvider store={store}>
       <AudioProvider>
-        <AuthenticatedApolloProvider>{children}</AuthenticatedApolloProvider>
+        <ApolloClientProvider>{children}</ApolloClientProvider>
       </AudioProvider>
     </ReduxProvider>
   </Auth0Provider>

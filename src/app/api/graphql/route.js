@@ -2,7 +2,7 @@ import { ApolloServer } from "@apollo/server";
 import { startServerAndCreateNextHandler } from "@as-integrations/next";
 import { typeDefs } from "./schema";
 import { resolvers } from "./resolvers";
-import { auth0SubjectFromRequest } from "./auth";
+import { dawAuthMiddleware } from "./auth";
 
 // Create a singleton Apollo Server instance and handler
 const getApolloHandler = () => {
@@ -14,15 +14,12 @@ const getApolloHandler = () => {
     });
   }
 
-  if (!global.apolloHandler) {
-    console.log("Creating Apollo Handler");
-    global.apolloHandler = startServerAndCreateNextHandler(global.apolloServer, {
-      context: async (request) => ({
-        auth0Subject: await auth0SubjectFromRequest(request),
-      }),
-    });
-  }
-
+  console.log("Creating Apollo Handler");
+  global.apolloHandler = startServerAndCreateNextHandler(global.apolloServer, {
+    context: async (request) => ({
+      auth0Subject: await dawAuthMiddleware(request),
+    }),
+  });
   return global.apolloHandler;
 };
 
