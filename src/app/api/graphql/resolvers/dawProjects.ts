@@ -10,10 +10,8 @@ import {
 import { dawPostgresPool } from "@/lib/daw/postgres";
 
 type DawContext = {
-  auth0Subject: string | null;
+  auth0Subject: string;
 };
-
-type DawProjectRole = "owner" | "editor" | "viewer";
 
 type ProjectRow = QueryResultRow & {
   id: string;
@@ -46,15 +44,6 @@ const parentRevisionIdsSchema = z
   .array(uuidSchema)
   .max(2)
   .refine((ids) => new Set(ids).size === ids.length);
-
-function requireAuth(context: DawContext): string {
-  if (!context.auth0Subject) {
-    throw new GraphQLError("Authentication is required", {
-      extensions: { code: "UNAUTHENTICATED" },
-    });
-  }
-  return context.auth0Subject;
-}
 
 function parseUuid(value: string, label: string): string {
   const parsed = uuidSchema.safeParse(value);
@@ -101,31 +90,6 @@ async function withTransaction<T>(
   }
 }
 
-async function getProjectRole(
-  client: PoolClient,
-  projectId: string,
-  auth0Subject: string
-): Promise<DawProjectRole | null> {
-  const result = await client.query<{ role: DawProjectRole }>(
-    `SELECT role
-     FROM daw_project_members
-     WHERE project_id = $1 AND auth0_id = $2`,
-    [projectId, auth0Subject]
-  );
-  return result.rows[0]?.role ?? null;
-}
-
-function requireProjectRole(
-  role: DawProjectRole | null,
-  allowedRoles: DawProjectRole[]
-): void {
-  if (!role || !allowedRoles.includes(role)) {
-    throw new GraphQLError("Project not found or access denied", {
-      extensions: { code: "FORBIDDEN" },
-    });
-  }
-}
-
 function projectSelect(whereClause: string): string {
   return `SELECT p.id::text AS id,
                  p.owner_auth0_id AS "ownerAuth0Id",
@@ -133,14 +97,10 @@ function projectSelect(whereClause: string): string {
                  p.created_at::text AS "createdAt",
                  p.updated_at::text AS "updatedAt"
           FROM daw_projects p
-          JOIN daw_project_members m ON m.project_id = p.id
-          WHERE m.auth0_id = $1 AND ${whereClause}`;
+          WHERE ${whereClause}`;
 }
 
-async function loadRevision(
-  revisionId: string,
-  auth0Subject: string
-): Promise<RevisionRow | null> {
+async function loadRevision(revisionId: string): Promise<RevisionRow | null> {
   const result = await dawPostgresPool.query<RevisionRow>(
     `SELECT r.id::text AS id,
             r.project_id::text AS "projectId",
@@ -158,9 +118,8 @@ async function loadRevision(
             r.snapshot,
             r.created_at::text AS "createdAt"
      FROM daw_revisions r
-     JOIN daw_project_members m ON m.project_id = r.project_id
-     WHERE r.id = $1 AND m.auth0_id = $2`,
-    [revisionId, auth0Subject]
+     WHERE r.id = $1`,
+    [revisionId]
   );
   return result.rows[0] ?? null;
 }
@@ -171,33 +130,29 @@ export const dawProjectResolvers = {
     myDawProjects: async (
       _parent: unknown,
       _args: unknown,
-      context: DawContext
+      _context: DawContext
     ): Promise<ProjectRow[]> => {
-      const auth0Subject = requireAuth(context);
       const result = await dawPostgresPool.query<ProjectRow>(
         `${projectSelect("TRUE")} ORDER BY p.updated_at DESC`,
-        [auth0Subject]
       );
       return result.rows;
     },
     dawProject: async (
       _parent: unknown,
       { projectId }: { projectId: string },
-      context: DawContext
+      _context: DawContext
     ): Promise<ProjectRow | null> => {
-      const auth0Subject = requireAuth(context);
       const result = await dawPostgresPool.query<ProjectRow>(
-        projectSelect("p.id = $2"),
-        [auth0Subject, parseUuid(projectId, "projectId")]
+        projectSelect("p.id = $1"),
+        [parseUuid(projectId, "projectId")]
       );
       return result.rows[0] ?? null;
     },
     dawProjectBranches: async (
       _parent: unknown,
       { projectId }: { projectId: string },
-      context: DawContext
+      _context: DawContext
     ): Promise<BranchRow[]> => {
-      const auth0Subject = requireAuth(context);
       const id = parseUuid(projectId, "projectId");
       const result = await dawPostgresPool.query<BranchRow>(
         `SELECT id::text AS id,
@@ -207,43 +162,32 @@ export const dawProjectResolvers = {
                 created_at::text AS "createdAt"
          FROM daw_branches
          WHERE project_id = $1
-           AND EXISTS (
-             SELECT 1
-             FROM daw_project_members
-             WHERE project_id = $1 AND auth0_id = $2
-           )
          ORDER BY created_at`,
-        [id, auth0Subject]
+        [id]
       );
       return result.rows;
     },
     dawBranchHead: async (
       _parent: unknown,
       { branchId }: { branchId: string },
-      context: DawContext
+      _context: DawContext
     ): Promise<RevisionRow | null> => {
-      const auth0Subject = requireAuth(context);
       const id = parseUuid(branchId, "branchId");
       const result = await dawPostgresPool.query<{ headRevisionId: string | null }>(
         `SELECT b.head_revision_id::text AS "headRevisionId"
          FROM daw_branches b
-         JOIN daw_project_members m ON m.project_id = b.project_id
-         WHERE b.id = $1 AND m.auth0_id = $2`,
-        [id, auth0Subject]
+        WHERE b.id = $1`,
+        [id]
       );
       const revisionId = result.rows[0]?.headRevisionId;
-      return revisionId ? loadRevision(revisionId, auth0Subject) : null;
+      return revisionId ? loadRevision(revisionId) : null;
     },
     dawRevision: async (
       _parent: unknown,
       { revisionId }: { revisionId: string },
-      context: DawContext
+      _context: DawContext
     ): Promise<RevisionRow | null> => {
-      const auth0Subject = requireAuth(context);
-      return loadRevision(
-        parseUuid(revisionId, "revisionId"),
-        auth0Subject
-      );
+      return loadRevision(parseUuid(revisionId, "revisionId"));
     },
   },
   Mutation: {
@@ -252,7 +196,7 @@ export const dawProjectResolvers = {
       { snapshot: value }: { snapshot: unknown },
       context: DawContext
     ): Promise<ProjectRow> => {
-      const auth0Subject = requireAuth(context);
+      const auth0Subject = context.auth0Subject;
       const snapshot = parseProjectSnapshot(value);
       const projectId = randomUUID();
       const branchId = randomUUID();
@@ -292,8 +236,8 @@ export const dawProjectResolvers = {
           [revisionId, branchId]
         );
         const result = await client.query<ProjectRow>(
-          `${projectSelect("p.id = $2")}`,
-          [auth0Subject, projectId]
+          projectSelect("p.id = $1"),
+          [projectId]
         );
         return result.rows[0];
       });
@@ -305,9 +249,8 @@ export const dawProjectResolvers = {
         name,
         fromRevisionId,
       }: { projectId: string; name: string; fromRevisionId?: string | null },
-      context: DawContext
+      _context: DawContext
     ): Promise<BranchRow> => {
-      const auth0Subject = requireAuth(context);
       const projectUuid = parseUuid(projectId, "projectId");
       const branchName = name.trim();
       if (!branchName || branchName.length > 100) {
@@ -320,9 +263,6 @@ export const dawProjectResolvers = {
         : null;
 
       return withTransaction(async (client) => {
-        const role = await getProjectRole(client, projectUuid, auth0Subject);
-        requireProjectRole(role, ["owner", "editor"]);
-
         if (sourceRevisionId) {
           const revision = await client.query(
             `SELECT 1 FROM daw_revisions
@@ -359,7 +299,7 @@ export const dawProjectResolvers = {
       }: { branchId: string; snapshot: unknown; parentRevisionIds: string[] },
       context: DawContext
     ): Promise<RevisionRow> => {
-      const auth0Subject = requireAuth(context);
+      const auth0Subject = context.auth0Subject;
       const branchUuid = parseUuid(branchId, "branchId");
       const snapshot = parseProjectSnapshot(value);
       const parsedParents = parentRevisionIdsSchema.safeParse(
@@ -381,16 +321,13 @@ export const dawProjectResolvers = {
           `SELECT b.project_id::text AS "projectId",
                   b.head_revision_id::text AS "headRevisionId"
            FROM daw_branches b
-           JOIN daw_project_members m ON m.project_id = b.project_id
            WHERE b.id = $1
-             AND m.auth0_id = $2
-             AND m.role IN ('owner', 'editor')
            FOR UPDATE`,
-          [branchUuid, auth0Subject]
+          [branchUuid]
         );
         const branch = branchResult.rows[0];
         if (!branch) {
-          throw new GraphQLError("Branch not found or access denied", {
+          throw new GraphQLError("Song not found", {
             extensions: { code: "FORBIDDEN" },
           });
         }
@@ -474,10 +411,8 @@ export const dawProjectResolvers = {
         projectId,
         auth0Id,
         role,
-      }: { projectId: string; auth0Id: string; role: "EDITOR" | "VIEWER" },
-      context: DawContext
+      }: { projectId: string; auth0Id: string; role: "EDITOR" | "VIEWER" }
     ) => {
-      const ownerAuth0Id = requireAuth(context);
       const id = parseUuid(projectId, "projectId");
       const collaboratorAuth0Id = auth0Id.trim();
       if (!collaboratorAuth0Id || collaboratorAuth0Id.length > 255) {
@@ -487,8 +422,6 @@ export const dawProjectResolvers = {
       }
 
       return withTransaction(async (client) => {
-        const ownerRole = await getProjectRole(client, id, ownerAuth0Id);
-        requireProjectRole(ownerRole, ["owner"]);
         const memberRole = role.toLowerCase() as "editor" | "viewer";
         const result = await client.query(
           `INSERT INTO daw_project_members (project_id, auth0_id, role)

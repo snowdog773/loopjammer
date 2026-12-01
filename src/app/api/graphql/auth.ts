@@ -1,11 +1,7 @@
-const LOCAL_DEVELOPMENT_SUBJECT = "local-development-user";
+const PUBLIC_DAW_SUBJECT = "public-daw-user";
 
 export async function dawAuthMiddleware(
   _request: Request
-): Promise<string | null> {
-  if (process.env.NODE_ENV === "production") {
-    return null;
-  }
-
-  return LOCAL_DEVELOPMENT_SUBJECT;
+): Promise<string> {
+  return PUBLIC_DAW_SUBJECT;
 }

@@ -4,16 +4,13 @@ import { typeDefs } from "./schema";
 import { resolvers } from "./resolvers";
 import { dawAuthMiddleware } from "./auth";
 
-// Create a singleton Apollo Server instance and handler
+// Recreate the server and handler so development reloads use current resolvers.
 const getApolloHandler = () => {
-  if (!global.apolloServer) {
-    console.log("Creating Apollo Server instance");
-    global.apolloServer = new ApolloServer({
-      typeDefs,
-      resolvers,
-    });
-  }
-
+  console.log("Creating Apollo Server instance");
+  global.apolloServer = new ApolloServer({
+    typeDefs,
+    resolvers,
+  });
   console.log("Creating Apollo Handler");
   global.apolloHandler = startServerAndCreateNextHandler(global.apolloServer, {
     context: async (request) => ({

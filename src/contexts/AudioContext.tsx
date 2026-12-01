@@ -9,6 +9,7 @@ import {
 } from "react";
 
 import { AudioEngine } from "@/lib/audio/AudioEngine";
+import type { ProjectDocument, TickRange } from "@/lib/daw/projectModel";
 
 const AudioContext = createContext<{
   //   initialized: boolean;
@@ -18,7 +19,12 @@ const AudioContext = createContext<{
   removeInstrument: (instrumentId: string) => void;
   panVolMaster: (pan: number, volume: number) => void;
   startArpeggio: (instrumentId: string) => void;
+  playSong: (song: ProjectDocument) => Promise<void>;
   stopPlayback: () => void;
+  skipToStart: () => void;
+  skipToEnd: (song: ProjectDocument) => void;
+  seekToTick: (tick: number) => void;
+  setLoopRange: (range: TickRange | null) => void;
   updateInstrument: (instrumentId: string, value: any, type: any) => void;
   isInitialized: boolean;
   isPlaying: boolean;
@@ -41,6 +47,21 @@ export const AudioProvider = ({ children }: { children: React.ReactNode }) => {
       engineRef.current = null; // Cleanup on unmount
       setIsInitialized(false); // Reset initialised state
       Tone.Transport.stop(); // Stop the transport if it's running
+    };
+  }, []);
+
+  useEffect(() => {
+    const transport = Tone.getTransport();
+    const syncPlaybackState = () => {
+      setIsPlaying(transport.state === "started");
+    };
+    transport.on("start", syncPlaybackState);
+    transport.on("stop", syncPlaybackState);
+    transport.on("pause", syncPlaybackState);
+    return () => {
+      transport.off("start", syncPlaybackState);
+      transport.off("stop", syncPlaybackState);
+      transport.off("pause", syncPlaybackState);
     };
   }, []);
 
@@ -80,12 +101,44 @@ export const AudioProvider = ({ children }: { children: React.ReactNode }) => {
     [initializeEngine, isInitialized]
   );
 
+  const playSong = useCallback(
+    async (song: ProjectDocument) => {
+      if (!isInitialized) {
+        await initializeEngine();
+      }
+      const engine = engineRef.current;
+      if (!engine) {
+        throw new Error("Audio engine is not available");
+      }
+      await engine.playSong(song);
+    },
+    [initializeEngine, isInitialized]
+  );
+
   const stopPlayback = useCallback(() => {
     if (engineRef.current) {
       engineRef.current.stop();
       setIsPlaying(false);
     }
   }, [engineRef]);
+
+  const skipToStart = useCallback(() => {
+    engineRef.current?.skipToStart();
+    setIsPlaying(false);
+  }, []);
+
+  const skipToEnd = useCallback((song: ProjectDocument) => {
+    engineRef.current?.skipToEnd(song);
+    setIsPlaying(false);
+  }, []);
+
+  const seekToTick = useCallback((tick: number) => {
+    engineRef.current?.seekToTick(tick);
+  }, []);
+
+  const setLoopRange = useCallback((range: TickRange | null) => {
+    engineRef.current?.setLoopRange(range);
+  }, []);
 
   const createInstrument = async (type: string, options?: any) => {
     if (!isInitialized) {
@@ -140,7 +193,12 @@ export const AudioProvider = ({ children }: { children: React.ReactNode }) => {
         updateInstrument,
         panVolMaster,
         startArpeggio,
+        playSong,
         stopPlayback,
+        skipToStart,
+        skipToEnd,
+        seekToTick,
+        setLoopRange,
         isInitialized,
         isPlaying,
         masterMeter: engineRef.current?.masterMeter || null,

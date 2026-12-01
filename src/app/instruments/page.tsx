@@ -1,6 +1,6 @@
 "use client";
 
-import { Card, CardContent, CardTitle } from "@/components/ui/card";
+import Link from "next/link";
 
 const tiles = [
   {
@@ -61,18 +61,33 @@ const tiles = [
 
 export default function Page() {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-gray-50">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 w-full max-w-3xl p-6">
+    <main className="min-h-[calc(100vh-3rem)] p-3 sm:p-5">
+      <div className="mx-auto w-full max-w-5xl">
+        <header className="mb-4 border-b border-border pb-3">
+          <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-primary">
+            Sound library
+          </p>
+          <h1 className="mt-1 text-xl font-semibold">Instruments</h1>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Explore sounds and shape an instrument for your track.
+          </p>
+        </header>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {tiles.map((tile) => (
-          <a href={`instruments/${tile.instrumentKey}`} key={tile.id}>
-            <Card>
-              <CardContent>
-                <CardTitle>{tile.title}</CardTitle>
-                <div className="mt-2 text-muted-foreground">{tile.content}</div>
-              </CardContent>
-            </Card>
-          </a>
+          <Link
+            href={`/instruments/${tile.instrumentKey}`}
+            key={tile.id}
+            className="group min-h-20 rounded border border-border bg-card px-3 py-2.5 transition-colors hover:border-primary/60 hover:bg-muted/50"
+          >
+            <h2 className="text-xs font-semibold group-hover:text-primary">
+              {tile.title}
+            </h2>
+            <p className="mt-1 text-[10px] leading-4 text-muted-foreground">
+              {tile.content}
+            </p>
+          </Link>
         ))}
+        </div>
       </div>
     </main>
   );

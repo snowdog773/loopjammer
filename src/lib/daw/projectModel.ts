@@ -80,6 +80,10 @@ export const ProjectRevisionSchema = z.object({
 export type InstrumentInstance = z.infer<typeof InstrumentInstanceSchema>;
 export type EffectInstance = z.infer<typeof EffectInstanceSchema>;
 export type NoteEvent = z.infer<typeof NoteEventSchema>;
+export interface TickRange {
+  startTick: number;
+  endTick: number;
+}
 export type Track = z.infer<typeof TrackSchema>;
 export type ProjectDocument = z.infer<typeof ProjectDocumentSchema>;
 export type ProjectBranch = z.infer<typeof ProjectBranchSchema>;

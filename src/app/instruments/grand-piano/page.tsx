@@ -1,7 +1,5 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
-import { Card, CardContent, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { useState } from "react";
 import { useAudio } from "@/contexts/AudioContext";
 import { sliderToLogRange, logRangeToSlider } from "@/utils/linearLogarithmic";
 export default function Page() {
@@ -11,18 +9,11 @@ export default function Page() {
     updateInstrument,
     startArpeggio,
     stopPlayback,
-    engine,
     instruments,
   } = useAudio();
-
-  const [envelope, setEnvelope] = useState({
-    attack: 0.1,
-
-    release: 0.5,
-  });
+  const [envelope, setEnvelope] = useState({ attack: 0.1, release: 0.5 });
 
   const instrument = instruments.get("audition") || null;
-  console.log("Current Instrument:", instrument);
 
   const handlePlay = async () => {
     if (!instrument) {
@@ -44,21 +35,12 @@ export default function Page() {
     await startArpeggio("audition");
   };
 
-  // --- Debounced update ---
-  // const updateTimeouts = useRef<{ [key: string]: NodeJS.Timeout }>({});
-
   const scheduleUpdate = (param: string, value: any) => {
     if (instrument) {
-      // if (updateTimeouts.current[param]) {
-      //   clearTimeout(updateTimeouts.current[param]);
-      // }
-      // updateTimeouts.current[param] = setTimeout(() => {
       updateInstrument("audition", param, value);
-      // delete updateTimeouts.current[param];
     }
   };
 
-  // ADSR slider change handler
   const handleEnvelopeChange = (
     param: keyof typeof envelope,
     value: number
@@ -74,50 +56,74 @@ export default function Page() {
   ] as const;
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-gray-50 p-6">
-      <div className="max-w-4xl w-full">
-        <Card>
-          <CardContent>
-            <CardTitle className="mb-6 text-2xl font-semibold">Piano</CardTitle>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 mb-6">
-              {/* Envelope Section */}
-              <section>
-                {adsrValues.map((param) => (
-                  <label key={param.control} className="block mb-4">
+    <main className="min-h-[calc(100vh-3rem)] p-3 sm:p-5">
+      <div className="mx-auto w-full max-w-5xl">
+        <header className="mb-4 border-b border-border pb-3">
+          <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-primary">
+            Instrument editor
+          </p>
+          <h1 className="mt-1 text-xl font-semibold">Grand Piano</h1>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Adjust the note envelope and audition the piano sound.
+          </p>
+        </header>
+        <section className="rounded border border-border bg-card p-3 sm:p-4">
+          <div className="max-w-md rounded border border-border p-3">
+            <h2 className="mb-3 border-b border-border pb-2 text-[10px] font-semibold uppercase tracking-wide">
+              Envelope
+            </h2>
+            <div className="grid gap-3">
+              {adsrValues.map((param) => (
+                <label key={param.control} className="grid gap-1 text-[10px] text-muted-foreground">
+                  <span className="flex justify-between">
                     {param.control.charAt(0).toUpperCase() +
                       param.control.slice(1)}
-                    :
-                    <input
-                      type="range"
-                      min={param.min}
-                      max={param.max}
-                      step={param.step}
-                      value={envelope[param.control]}
-                      onChange={(e) =>
-                        handleEnvelopeChange(
-                          param.control,
-                          Number(e.target.value)
-                        )
-                      }
-                      className="ml-2 w-24 inline-block align-middle"
-                    />
-                    <span className="ml-1">s</span>
-                  </label>
-                ))}
-              </section>
+                    <span className="tabular-nums text-foreground">
+                      {envelope[param.control].toFixed(2)} s
+                    </span>
+                  </span>
+                  <input
+                    type="range"
+                    min={param.min}
+                    max={param.max}
+                    step={param.step}
+                    value={envelope[param.control]}
+                    onChange={(event) =>
+                      handleEnvelopeChange(
+                        param.control,
+                        Number(event.target.value)
+                      )
+                    }
+                    className="h-3 w-full accent-primary"
+                  />
+                </label>
+              ))}
             </div>
-
-            {/* Buttons */}
-            <div className="flex gap-4 justify-center">
-              <Button onClick={handlePlay}>Test Tone</Button>
-              <Button onClick={handleArpeggio}>Start Arpeggio</Button>
-              <Button onClick={stopPlayback} variant="destructive">
-                Stop Playback
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-1.5 border-t border-border pt-3">
+            <button
+              type="button"
+              className="h-7 rounded bg-primary px-2.5 text-[10px] font-semibold text-primary-foreground hover:bg-primary/90"
+              onClick={() => void handlePlay()}
+            >
+              Test tone
+            </button>
+            <button
+              type="button"
+              className="h-7 rounded border border-border px-2.5 text-[10px] font-medium text-foreground hover:bg-muted"
+              onClick={() => void handleArpeggio()}
+            >
+              Arpeggio
+            </button>
+            <button
+              type="button"
+              className="h-7 rounded border border-destructive/40 px-2.5 text-[10px] font-medium text-destructive hover:bg-destructive/10"
+              onClick={stopPlayback}
+            >
+              Stop playback
+            </button>
+          </div>
+        </section>
       </div>
     </main>
   );

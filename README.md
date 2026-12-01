@@ -71,7 +71,9 @@ The app reaches the database at `postgres:5432` on the private network. Numbered
 
 ### DAW request authentication (temporary)
 
-The Studio does not request Auth0 tokens for DAW GraphQL operations. In local development, the API middleware assigns DAW requests a shared `local-development-user` identity so project creation, editing, and branching can be developed without blocking on Auth0. This is development-only: production DAW requests remain unauthenticated and are rejected. Replace the middleware placeholder with the app's chosen authentication before enabling DAW access in production.
+The Studio does not request Auth0 tokens for DAW GraphQL operations. DAW requests currently use a shared `public-daw-user` identity in all environments so the song editor can be tested without Auth0. Song data is therefore public, and anyone who can reach the API can create or edit it.
+
+Songs load from PostgreSQL into a React working copy. Track, instrument, mixer, and note edits stay in that copy until **Save song** writes the complete song snapshot. **Create song** stores its initial empty snapshot; individual control changes do not issue database writes. The database keeps saved snapshots as internal revisions, while the Studio UI presents a simple song-building workflow without branch or revision IDs. Replace the middleware placeholder with the app's chosen authentication before storing private user content.
 
 ## Deploy on Vercel
 

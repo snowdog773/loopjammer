@@ -20,8 +20,8 @@ export class FMSynth {
   connect(destination) {
     this.synth.connect(destination);
   }
-  play(note, length = "8n") {
-    this.synth.triggerAttackRelease(note, length);
+  play(note, length = "8n", time, velocity = 1) {
+    this.synth.triggerAttackRelease(note, length, time, velocity);
   }
   dispose() {
     this.synth.dispose();
