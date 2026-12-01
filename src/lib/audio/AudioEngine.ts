@@ -3,6 +3,7 @@ import { SubtractiveSynth } from "../instruments/subtractiveSynth";
 import { FMSynth } from "../instruments/FMSynth";
 import { SampledInstrument } from "../instruments/sampledInstrument";
 import {
+  getSongEndTick,
   TICKS_PER_QUARTER_NOTE,
   type ProjectDocument,
   type TickRange,
@@ -71,7 +72,7 @@ export class AudioEngine {
   async playSong(song: ProjectDocument): Promise<void> {
     const transport = Tone.getTransport();
     const requestedStartTick = transport.ticks;
-    transport.stop();
+    transport.pause();
     transport.cancel(0);
     this.clearSongEndEvent();
     this.songPlaybackActive = false;
@@ -92,15 +93,7 @@ export class AudioEngine {
     const notes = audibleTracks.flatMap((track) =>
       track.events.map((event) => ({ track, event }))
     );
-    this.songEndTicks = song.tracks.reduce(
-      (songEnd, track) =>
-        track.events.reduce(
-          (trackEnd, event) =>
-            Math.max(trackEnd, event.startTick + event.durationTicks),
-          songEnd
-        ),
-      0
-    );
+    this.songEndTicks = getSongEndTick(song);
     transport.ticks =
       requestedStartTick >= this.songEndTicks ? 0 : requestedStartTick;
     if (notes.length === 0) {
@@ -197,6 +190,7 @@ export class AudioEngine {
     this.songEndEventId = transport.scheduleOnce((time) => {
       this.songPlaybackActive = false;
       this.songEndEventId = null;
+      transport.ticks = this.songEndTicks;
       transport.pause(time);
     }, `${this.songEndTicks}i`);
   }
@@ -384,15 +378,7 @@ export class AudioEngine {
 
   skipToEnd(song: ProjectDocument) {
     this.stop();
-    const songEndTicks = song.tracks.reduce(
-      (songEnd, track) =>
-        track.events.reduce(
-          (trackEnd, event) =>
-            Math.max(trackEnd, event.startTick + event.durationTicks),
-          songEnd
-        ),
-      0
-    );
+    const songEndTicks = getSongEndTick(song);
     this.songEndTicks = songEndTicks;
     Tone.getTransport().ticks = songEndTicks;
   }

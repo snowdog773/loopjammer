@@ -2,7 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { getInstrumentLabel } from "@/lib/daw/instruments";
-import type { Track } from "@/lib/daw/projectModel";
+import {
+  getTrackClips,
+  type Track,
+  type TrackClip,
+} from "@/lib/daw/projectModel";
 
 interface TrackRowProps {
   track: Track;
@@ -10,7 +14,7 @@ interface TrackRowProps {
   ticksPerBar: number;
   disabled: boolean;
   onEdit: () => void;
-  onEditNotes: () => void;
+  onEditNotes: (startBar: number, clip: TrackClip | null) => void;
   onRemove: () => void;
   onUpdate: (track: Track) => Promise<boolean>;
 }
@@ -38,6 +42,18 @@ export function TrackRow({
   useEffect(() => setPan(track.pan), [track.pan]);
 
   const totalTicks = ticksPerBar * bars;
+  const clips = getTrackClips(track, ticksPerBar);
+  const openNotesAtBar = (startBar: number) => {
+    const clickedTick = startBar * ticksPerBar;
+    const clip =
+      clips.find(
+        (item) => clickedTick >= item.startTick && clickedTick < item.endTick
+      ) ?? null;
+    onEditNotes(
+      clip ? Math.floor(clip.startTick / ticksPerBar) : startBar,
+      clip
+    );
+  };
   const commitVolume = async (value: number) => {
     const saved = await onUpdate({ ...track, volumeDb: value });
     if (!saved) {
@@ -52,8 +68,8 @@ export function TrackRow({
   };
 
   return (
-    <div className="grid min-h-28 grid-cols-[minmax(0,15rem)_minmax(0,1fr)] border-b border-border bg-card last:border-b-0">
-      <section className="min-w-0 border-r border-border p-2.5">
+    <div className="grid min-h-28 grid-cols-[15rem_minmax(0,1fr)] border-b border-border bg-card last:border-b-0">
+      <section className="sticky left-0 z-20 min-w-0 border-r border-border bg-card p-2.5">
         <div className="flex items-start justify-between gap-1">
           <div className="min-w-0">
             <h3 className="truncate text-xs font-semibold">{track.name}</h3>
@@ -63,15 +79,6 @@ export function TrackRow({
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-0.5">
-            <button
-              type="button"
-              className="h-6 rounded border border-border px-1.5 text-[10px] font-medium text-muted-foreground transition-colors hover:border-primary/60 hover:text-primary disabled:opacity-40"
-              aria-label={`Edit notes for ${track.name}`}
-              onClick={onEditNotes}
-              disabled={disabled}
-            >
-              Notes
-            </button>
             <button
               type="button"
               className="grid size-6 place-items-center rounded text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
@@ -192,8 +199,27 @@ export function TrackRow({
       </section>
 
       <div
-        className="relative min-h-28 min-w-[34rem] overflow-hidden bg-background"
+        className={`relative min-h-28 min-w-0 overflow-hidden bg-background ${
+          disabled ? "cursor-not-allowed" : "cursor-pointer"
+        }`}
+        role="button"
+        tabIndex={disabled ? -1 : 0}
+        aria-disabled={disabled}
         aria-label={`${track.name} arrangement lane`}
+        onClick={(event) => {
+          if (disabled) return;
+          const bounds = event.currentTarget.getBoundingClientRect();
+          const startBar = Math.floor(
+            ((event.clientX - bounds.left) / bounds.width) * bars
+          );
+          openNotesAtBar(Math.max(0, Math.min(bars - 1, startBar)));
+        }}
+        onKeyDown={(event) => {
+          if (!disabled && (event.key === "Enter" || event.key === " ")) {
+            event.preventDefault();
+            openNotesAtBar(0);
+          }
+        }}
       >
         <div
           className="absolute inset-0 grid"
@@ -206,13 +232,32 @@ export function TrackRow({
             />
           ))}
         </div>
+        {clips.map((clip) => {
+          const left = (clip.startTick / totalTicks) * 100;
+          const width = ((clip.endTick - clip.startTick) / totalTicks) * 100;
+          const firstBar = Math.floor(clip.startTick / ticksPerBar) + 1;
+          const lastBar = Math.ceil(clip.endTick / ticksPerBar);
+          return (
+            <div
+              key={clip.id}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-2 z-0 overflow-hidden rounded border border-primary/50 bg-primary/5"
+              style={{ left: `${left}%`, width: `${width}%` }}
+              title={`Clip · bars ${firstBar}–${lastBar}`}
+            >
+              <span className="absolute left-1 top-0.5 text-[8px] font-medium uppercase tracking-wide text-primary/70">
+                Clip
+              </span>
+            </div>
+          );
+        })}
         {track.events.map((event) => {
           const left = (event.startTick / totalTicks) * 100;
           const width = Math.max((event.durationTicks / totalTicks) * 100, 1);
           return (
             <div
               key={event.id}
-              className="absolute top-7 h-6 overflow-hidden rounded-sm border border-primary/40 bg-primary/20 px-1 text-[9px] leading-5 text-primary"
+              className="absolute top-7 z-[1] h-6 overflow-hidden rounded-sm border border-primary/40 bg-primary/20 px-1 text-[9px] leading-5 text-primary"
               style={{ left: `${left}%`, width: `${width}%` }}
               title={`${formatNote(event.note)}, velocity ${event.velocity}`}
             >
@@ -221,8 +266,8 @@ export function TrackRow({
           );
         })}
         {track.events.length === 0 && (
-          <span className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground/70">
-            Empty track
+          <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center px-2 text-xs text-muted-foreground/70">
+            Click timeline to add notes
           </span>
         )}
       </div>

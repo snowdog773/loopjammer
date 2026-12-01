@@ -1,28 +1,44 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { nanoid } from "nanoid";
-import type { NoteEvent, Track } from "@/lib/daw/projectModel";
-import { TICKS_PER_QUARTER_NOTE } from "@/lib/daw/projectModel";
+import {
+  getTrackClips,
+  TICKS_PER_QUARTER_NOTE,
+  type ProjectDocument,
+  type NoteEvent,
+  type TickRange,
+  type Track,
+  type TrackClip,
+} from "@/lib/daw/projectModel";
+import { useAudio } from "@/contexts/AudioContext";
 import { StudioDialog } from "./studio-dialog";
 
 interface NoteTimelineDialogProps {
+  song: ProjectDocument;
   track: Track;
   timeSignature: {
     numerator: number;
     denominator: number;
   };
+  startBar: number;
+  clip: TrackClip | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onLoopRangeChange: (range: TickRange) => void;
+  onSeek: (tick: number) => void;
   onSave: (track: Track) => Promise<boolean>;
 }
 
 const ROW_HEIGHT = 24;
 const DEFAULT_LOW_NOTE = 48;
 const DEFAULT_HIGH_NOTE = 83;
-const MAX_VISIBLE_BARS = 64;
+const NOTE_POSITIONS_PER_BAR = 32;
+const MAX_PIXELS_PER_BEAT = 320;
 const NOTE_NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
 const NOTE_LENGTHS = [
+  { label: "Thirty-second note", beats: 0.125 },
+  { label: "Sixteenth note", beats: 0.25 },
   { label: "Eighth note", beats: 0.5 },
   { label: "Quarter note", beats: 1 },
   { label: "Half note", beats: 2 },
@@ -34,15 +50,29 @@ function formatNote(note: number): string {
 }
 
 export function NoteTimelineDialog({
+  song,
   track,
   timeSignature,
+  startBar,
+  clip,
   open,
   onOpenChange,
+  onLoopRangeChange,
+  onSeek,
   onSave,
 }: NoteTimelineDialogProps) {
-  const [events, setEvents] = useState<NoteEvent[]>(track.events);
+  const { isPlaying, playSong, stopPlayback } = useAudio();
+  const [events, setEvents] = useState<NoteEvent[]>(() =>
+    clip
+      ? track.events.filter((event) => clip.eventIds.includes(event.id))
+      : []
+  );
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
+  const [newClipId] = useState(() => nanoid());
   const [pixelsPerBeat, setPixelsPerBeat] = useState(48);
+  const [trailingBars, setTrailingBars] = useState(16);
   const [durationBeats, setDurationBeats] = useState(1);
+  const timelineScrollRef = useRef<HTMLDivElement>(null);
   const beatsPerBar =
     (timeSignature.numerator * 4) / timeSignature.denominator;
   const ticksPerBar = TICKS_PER_QUARTER_NOTE * beatsPerBar;
@@ -50,9 +80,43 @@ export function NoteTimelineDialog({
     (end, note) => Math.max(end, note.startTick + note.durationTicks),
     0
   );
-  const requestedBars = Math.max(4, Math.ceil(lastTick / ticksPerBar));
-  const bars = Math.min(requestedBars, MAX_VISIBLE_BARS);
+  const contentBars = Math.max(
+    1,
+    Math.ceil(lastTick / ticksPerBar),
+    startBar + 1
+  );
+  const bars = contentBars + trailingBars;
   const timelineWidth = Math.ceil(bars * beatsPerBar * pixelsPerBeat);
+  const pixelsPerPosition =
+    (beatsPerBar * pixelsPerBeat) / NOTE_POSITIONS_PER_BAR;
+
+  useEffect(() => {
+    const container = timelineScrollRef.current;
+    if (!open || !container) return;
+
+    const timelineWidth = Math.max(0, container.clientWidth - 48);
+    const initialPixelsPerBeat = Math.min(
+      MAX_PIXELS_PER_BEAT,
+      Math.max(24, Math.round((timelineWidth * 0.82) / beatsPerBar / 4) * 4)
+    );
+    setPixelsPerBeat(initialPixelsPerBeat);
+  }, [open, beatsPerBar]);
+
+  useEffect(() => {
+    if (open && timelineScrollRef.current) {
+      timelineScrollRef.current.scrollLeft =
+        startBar * beatsPerBar * pixelsPerBeat;
+    }
+  }, [open, startBar, beatsPerBar, pixelsPerBeat]);
+  const handleTimelineScroll = () => {
+    const container = timelineScrollRef.current;
+    if (
+      container &&
+      container.scrollLeft + container.clientWidth >= container.scrollWidth - 200
+    ) {
+      setTrailingBars((current) => current + 16);
+    }
+  };
   const lowestEventNote = events.reduce(
     (lowest, note) => Math.min(lowest, note.note),
     DEFAULT_LOW_NOTE
@@ -76,13 +140,21 @@ export function NoteTimelineDialog({
 
   const handleGridClick = (event: React.MouseEvent<HTMLDivElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect();
-    const beat = Math.floor((event.clientX - bounds.left) / pixelsPerBeat);
+    const x = event.clientX - bounds.left;
+    const barWidth = beatsPerBar * pixelsPerBeat;
+    const barIndex = Math.floor(x / barWidth);
+    const positionInBar = Math.floor(
+      ((x - barIndex * barWidth) / barWidth) * NOTE_POSITIONS_PER_BAR
+    );
+    const startTick =
+      barIndex * ticksPerBar +
+      Math.floor((positionInBar * ticksPerBar) / NOTE_POSITIONS_PER_BAR);
     const row = Math.floor((event.clientY - bounds.top) / ROW_HEIGHT);
     if (row < 0 || row >= pitches.length) {
       return;
     }
     const note = highestNote - row;
-    if (beat < 0 || beat * TICKS_PER_QUARTER_NOTE >= bars * ticksPerBar) {
+    if (startTick < 0 || startTick >= bars * ticksPerBar) {
       return;
     }
 
@@ -90,14 +162,104 @@ export function NoteTimelineDialog({
       id: nanoid(),
       note,
       velocity: 100,
-      startTick: beat * TICKS_PER_QUARTER_NOTE,
+      startTick,
       durationTicks: durationBeats * TICKS_PER_QUARTER_NOTE,
     };
     setEvents((current) => [...current, nextNote]);
   };
 
+  const getUpdatedTrack = (): Track => {
+    const trackClips = getTrackClips(track, ticksPerBar);
+    const clipStartTick = clip?.startTick ?? startBar * ticksPerBar;
+    const nextClips = trackClips.filter((item) => item.id !== clip?.id);
+    if (events.length > 0) {
+      const firstEventTick = events.reduce(
+        (start, note) => Math.min(start, note.startTick),
+        clipStartTick
+      );
+      const lastEventTick = events.reduce(
+        (end, note) => Math.max(end, note.startTick + note.durationTicks),
+        clipStartTick
+      );
+      const startTick = Math.min(
+        clipStartTick,
+        Math.floor(firstEventTick / ticksPerBar) * ticksPerBar
+      );
+      const updatedClip: TrackClip = {
+        id: clip?.id ?? newClipId,
+        startTick,
+        endTick: Math.max(
+          startTick + ticksPerBar,
+          Math.ceil(lastEventTick / ticksPerBar) * ticksPerBar
+        ),
+        eventIds: events.map((note) => note.id),
+      };
+      nextClips.push(updatedClip);
+    }
+    const eventsOutsideClip = clip
+      ? track.events.filter((event) => !clip.eventIds.includes(event.id))
+      : track.events;
+    return {
+      ...track,
+      events: [...eventsOutsideClip, ...events],
+      clips: nextClips,
+    };
+  };
+
+  const handlePlayLoop = async () => {
+    const updatedTrack = getUpdatedTrack();
+    const activeClip = updatedTrack.clips?.find(
+      (item) => item.id === (clip?.id ?? newClipId)
+    );
+    const startTick =
+      activeClip?.startTick ?? clip?.startTick ?? startBar * ticksPerBar;
+    const range: TickRange = {
+      startTick,
+      endTick:
+        activeClip?.endTick ??
+        clip?.endTick ??
+        startTick + ticksPerBar,
+    };
+    const previewClip: TrackClip = activeClip ?? {
+      id: clip?.id ?? newClipId,
+      startTick: range.startTick,
+      endTick: range.endTick,
+      eventIds: [],
+    };
+    const previewTrack: Track = {
+      ...updatedTrack,
+      clips: [
+        ...(updatedTrack.clips ?? []).filter(
+          (item) => item.id !== previewClip.id
+        ),
+        previewClip,
+      ],
+    };
+    const previewSong: ProjectDocument = {
+      ...song,
+      tracks: song.tracks.map((songTrack) =>
+        songTrack.id === previewTrack.id ? previewTrack : songTrack
+      ),
+    };
+
+    setPlaybackError(null);
+    onLoopRangeChange(range);
+    onSeek(range.startTick);
+    try {
+      await playSong(previewSong);
+    } catch (error) {
+      setPlaybackError(
+        error instanceof Error ? error.message : "Could not play this section."
+      );
+    }
+  };
+
   const handleSave = async () => {
-    if (await onSave({ ...track, events })) {
+    if (events.length === 0 && !clip) {
+      onOpenChange(false);
+      return;
+    }
+    if (await onSave(getUpdatedTrack())) {
       onOpenChange(false);
     }
   };
@@ -127,6 +289,23 @@ export function NoteTimelineDialog({
               ))}
             </select>
           </label>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                className="h-7 rounded bg-primary px-2.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
+                onClick={() => void handlePlayLoop()}
+              >
+                Play loop
+              </button>
+              <button
+                type="button"
+                className="h-7 rounded border border-border px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted disabled:opacity-40"
+                onClick={stopPlayback}
+                disabled={!isPlaying}
+              >
+                Stop
+              </button>
+            </div>
           <label className="flex min-w-48 items-center gap-2 text-xs">
             Zoom
             <input
@@ -134,7 +313,7 @@ export function NoteTimelineDialog({
               className="w-full accent-primary"
               type="range"
               min={24}
-              max={96}
+              max={MAX_PIXELS_PER_BEAT}
               step={4}
               value={pixelsPerBeat}
               onChange={(event) => setPixelsPerBeat(Number(event.target.value))}
@@ -143,11 +322,21 @@ export function NoteTimelineDialog({
           <span className="text-xs text-muted-foreground">
             {timeSignature.numerator}/{timeSignature.denominator} time
           </span>
+          <span className="text-xs text-muted-foreground">
+            {NOTE_POSITIONS_PER_BAR} note positions/bar
+          </span>
         </div>
+        {playbackError && (
+          <p className="shrink-0 text-xs text-destructive" role="alert">
+            {playbackError}
+          </p>
+        )}
 
         <div
+          ref={timelineScrollRef}
           className="min-h-0 flex-1 overflow-auto rounded border border-border bg-background"
           aria-label="Scrollable note timeline"
+          onScroll={handleTimelineScroll}
         >
           <div className="flex w-max">
             <div className="sticky left-0 z-20 w-12 shrink-0 border-r bg-background">
@@ -192,7 +381,15 @@ export function NoteTimelineDialog({
                 style={{
                   width: timelineWidth,
                   height: pitches.length * ROW_HEIGHT,
-                  backgroundImage: `repeating-linear-gradient(to right, transparent 0, transparent ${pixelsPerBeat - 1}px, var(--border) ${pixelsPerBeat - 1}px, var(--border) ${pixelsPerBeat}px), repeating-linear-gradient(to right, transparent 0, transparent ${
+                  backgroundImage: `repeating-linear-gradient(to right, transparent 0, transparent ${Math.max(
+                    0,
+                    pixelsPerPosition - 1
+                  )}px, var(--border) ${Math.max(
+                    0,
+                    pixelsPerPosition - 1
+                  )}px, var(--border) ${pixelsPerPosition}px), repeating-linear-gradient(to right, transparent 0, transparent ${
+                    pixelsPerBeat - 1
+                  }px, var(--border) ${pixelsPerBeat - 1}px, var(--border) ${pixelsPerBeat}px), repeating-linear-gradient(to right, transparent 0, transparent ${
                     beatsPerBar * pixelsPerBeat - 2
                   }px, var(--border) ${
                     beatsPerBar * pixelsPerBeat - 2
@@ -241,13 +438,6 @@ export function NoteTimelineDialog({
             </div>
           </div>
         </div>
-
-        {requestedBars > MAX_VISIBLE_BARS && (
-          <p className="shrink-0 text-[10px] text-muted-foreground">
-            The timeline is showing the first {MAX_VISIBLE_BARS} bars. Notes
-            beyond that remain saved.
-          </p>
-        )}
 
         <footer className="flex shrink-0 justify-end gap-2 border-t border-border pt-3">
           <button

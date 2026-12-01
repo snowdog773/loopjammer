@@ -36,6 +36,12 @@ export const MY_DAW_PROJECTS = gql`
   }
 `;
 
+export const DAW_PROJECT_PREVIEW = gql`
+  query DawProjectPreview($projectId: ID!) {
+    dawProjectPreview(projectId: $projectId)
+  }
+`;
+
 export const DAW_PROJECT_BRANCHES = gql`
   query DawProjectBranches($projectId: ID!) {
     dawProjectBranches(projectId: $projectId) {
@@ -70,6 +76,23 @@ export const CREATE_DAW_PROJECT = gql`
       createdAt
       updatedAt
     }
+  }
+`;
+
+export const CLONE_DAW_PROJECT = gql`
+  mutation CloneDawProject($projectId: ID!) {
+    cloneDawProject(projectId: $projectId) {
+      id
+      title
+      createdAt
+      updatedAt
+    }
+  }
+`;
+
+export const DELETE_DAW_PROJECT = gql`
+  mutation DeleteDawProject($projectId: ID!) {
+    deleteDawProject(projectId: $projectId)
   }
 `;
 

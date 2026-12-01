@@ -30,12 +30,22 @@ const NoteEventSchema = z.object({
   durationTicks: z.number().int().positive(),
 });
 
+const TrackClipSchema = z
+  .object({
+    id: z.string().min(1),
+    startTick: z.number().int().nonnegative(),
+    endTick: z.number().int().positive(),
+    eventIds: z.array(z.string().min(1)),
+  })
+  .refine((clip) => clip.endTick > clip.startTick);
+
 const TrackSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   instrument: InstrumentInstanceSchema,
   effects: z.array(EffectInstanceSchema),
   events: z.array(NoteEventSchema),
+  clips: z.array(TrackClipSchema).optional(),
   volumeDb: z.number().finite().min(-96).max(6),
   pan: z.number().finite().min(-1).max(1),
   muted: z.boolean(),
@@ -84,7 +94,57 @@ export interface TickRange {
   startTick: number;
   endTick: number;
 }
+export type TrackClip = z.infer<typeof TrackClipSchema>;
 export type Track = z.infer<typeof TrackSchema>;
 export type ProjectDocument = z.infer<typeof ProjectDocumentSchema>;
 export type ProjectBranch = z.infer<typeof ProjectBranchSchema>;
 export type ProjectRevision = z.infer<typeof ProjectRevisionSchema>;
+
+export function getTrackClips(track: Track, ticksPerBar: number): TrackClip[] {
+  const clips = track.clips ?? [];
+  if (ticksPerBar <= 0) return clips;
+
+  const assignedEventIds = new Set(clips.flatMap((clip) => clip.eventIds));
+  const unassignedEvents = track.events.filter(
+    (event) => !assignedEventIds.has(event.id)
+  );
+  if (unassignedEvents.length === 0) return clips;
+
+  const firstEventTick = unassignedEvents.reduce(
+    (first, event) => Math.min(first, event.startTick),
+    Number.POSITIVE_INFINITY
+  );
+  const lastEventTick = unassignedEvents.reduce(
+    (last, event) => Math.max(last, event.startTick + event.durationTicks),
+    0
+  );
+  const startTick = Math.floor(firstEventTick / ticksPerBar) * ticksPerBar;
+  const endTick = Math.max(
+    startTick + ticksPerBar,
+    Math.ceil(lastEventTick / ticksPerBar) * ticksPerBar
+  );
+
+  return [
+    ...clips,
+    {
+      id: `legacy-${track.id}`,
+      startTick,
+      endTick,
+      eventIds: unassignedEvents.map((event) => event.id),
+    },
+  ];
+}
+
+export function getSongEndTick(song: ProjectDocument): number {
+  const ticksPerBar =
+    (TICKS_PER_QUARTER_NOTE * 4 * song.timeSignature.numerator) /
+    song.timeSignature.denominator;
+  return song.tracks.reduce(
+    (songEnd, track) =>
+      getTrackClips(track, ticksPerBar).reduce(
+        (trackEnd, clip) => Math.max(trackEnd, clip.endTick),
+        songEnd
+      ),
+    0
+  );
+}

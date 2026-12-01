@@ -130,10 +130,11 @@ export const dawProjectResolvers = {
     myDawProjects: async (
       _parent: unknown,
       _args: unknown,
-      _context: DawContext
+      context: DawContext
     ): Promise<ProjectRow[]> => {
       const result = await dawPostgresPool.query<ProjectRow>(
-        `${projectSelect("TRUE")} ORDER BY p.updated_at DESC`,
+        `${projectSelect("p.owner_auth0_id = $1")} ORDER BY p.updated_at DESC`,
+        [context.auth0Subject]
       );
       return result.rows;
     },
@@ -147,6 +148,24 @@ export const dawProjectResolvers = {
         [parseUuid(projectId, "projectId")]
       );
       return result.rows[0] ?? null;
+    },
+    dawProjectPreview: async (
+      _parent: unknown,
+      { projectId }: { projectId: string },
+      context: DawContext
+    ): Promise<ProjectDocument | null> => {
+      const id = parseUuid(projectId, "projectId");
+      const result = await dawPostgresPool.query<{ snapshot: unknown }>(
+        `SELECT r.snapshot
+         FROM daw_projects p
+         JOIN daw_branches b
+           ON b.project_id = p.id AND b.name = 'main'
+         JOIN daw_revisions r ON r.id = b.head_revision_id
+         WHERE p.id = $1 AND p.owner_auth0_id = $2`,
+        [id, context.auth0Subject]
+      );
+      const row = result.rows[0];
+      return row ? parseProjectSnapshot(row.snapshot) : null;
     },
     dawProjectBranches: async (
       _parent: unknown,
@@ -240,6 +259,113 @@ export const dawProjectResolvers = {
           [projectId]
         );
         return result.rows[0];
+      });
+    },
+    cloneDawProject: async (
+      _parent: unknown,
+      { projectId }: { projectId: string },
+      context: DawContext
+    ): Promise<ProjectRow> => {
+      const sourceProjectId = parseUuid(projectId, "projectId");
+      const auth0Subject = context.auth0Subject;
+
+      return withTransaction(async (client) => {
+        const source = await client.query<{ snapshot: unknown }>(
+          `SELECT r.snapshot
+           FROM daw_projects p
+           JOIN daw_branches b
+             ON b.project_id = p.id AND b.name = 'main'
+           JOIN daw_revisions r ON r.id = b.head_revision_id
+           WHERE p.id = $1 AND p.owner_auth0_id = $2
+           FOR SHARE OF p`,
+          [sourceProjectId, auth0Subject]
+        );
+        if (!source.rows[0]) {
+          throw new GraphQLError("Project not found", {
+            extensions: { code: "NOT_FOUND" },
+          });
+        }
+
+        const sourceSnapshot = parseProjectSnapshot(source.rows[0].snapshot);
+        const snapshot = {
+          ...sourceSnapshot,
+          title: `${sourceSnapshot.title} (copy)`,
+        };
+        const clonedProjectId = randomUUID();
+        const branchId = randomUUID();
+        const revisionId = randomUUID();
+
+        await client.query(
+          `INSERT INTO daw_projects (id, owner_auth0_id, title)
+           VALUES ($1, $2, $3)`,
+          [clonedProjectId, auth0Subject, snapshot.title]
+        );
+        await client.query(
+          `INSERT INTO daw_project_members (project_id, auth0_id, role)
+           VALUES ($1, $2, 'owner')`,
+          [clonedProjectId, auth0Subject]
+        );
+        await client.query(
+          `INSERT INTO daw_branches (id, project_id, name)
+           VALUES ($1, $2, 'main')`,
+          [branchId, clonedProjectId]
+        );
+        await client.query(
+          `INSERT INTO daw_revisions
+             (id, project_id, branch_id, author_auth0_id, format_version, snapshot)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [
+            revisionId,
+            clonedProjectId,
+            branchId,
+            auth0Subject,
+            snapshot.formatVersion,
+            snapshot,
+          ]
+        );
+        await client.query(
+          `UPDATE daw_branches SET head_revision_id = $1 WHERE id = $2`,
+          [revisionId, branchId]
+        );
+        const result = await client.query<ProjectRow>(
+          projectSelect("p.id = $1"),
+          [clonedProjectId]
+        );
+        return result.rows[0];
+      });
+    },
+    deleteDawProject: async (
+      _parent: unknown,
+      { projectId }: { projectId: string },
+      context: DawContext
+    ): Promise<boolean> => {
+      const id = parseUuid(projectId, "projectId");
+      return withTransaction(async (client) => {
+        const ownedProject = await client.query(
+          `SELECT id
+           FROM daw_projects
+           WHERE id = $1 AND owner_auth0_id = $2
+           FOR UPDATE`,
+          [id, context.auth0Subject]
+        );
+        if (!ownedProject.rowCount) {
+          throw new GraphQLError("Project not found", {
+            extensions: { code: "NOT_FOUND" },
+          });
+        }
+
+        await client.query(
+          `DELETE FROM daw_revision_parents
+           WHERE revision_id IN (
+             SELECT id FROM daw_revisions WHERE project_id = $1
+           )
+           OR parent_revision_id IN (
+             SELECT id FROM daw_revisions WHERE project_id = $1
+           )`,
+          [id]
+        );
+        await client.query(`DELETE FROM daw_projects WHERE id = $1`, [id]);
+        return true;
       });
     },
     createDawBranch: async (
