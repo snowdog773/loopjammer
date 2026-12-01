@@ -19,11 +19,13 @@ import {
   type DawRevision,
 } from "@/lib/daw/operations";
 import {
+  getSongEndTick,
   PROJECT_FORMAT_VERSION,
   TICKS_PER_QUARTER_NOTE,
   type ProjectDocument,
   type TickRange,
   type Track,
+  type TrackClip,
 } from "@/lib/daw/projectModel";
 import { TrackEditDialog } from "./components/track-edit-dialog";
 import { NoteTimelineDialog } from "./components/note-timeline-dialog";
@@ -57,6 +59,7 @@ const primaryActionClass =
   "h-7 rounded bg-primary px-2.5 text-[10px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-40";
 const secondaryActionClass =
   "h-7 rounded border border-border px-2.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40";
+const TIME_SIGNATURE_DENOMINATORS = [1, 2, 4, 8, 16, 32] as const;
 
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "An unexpected error occurred.";
@@ -99,6 +102,13 @@ export default function CreatePage() {
   const [addTrackDialogOpen, setAddTrackDialogOpen] = useState(false);
   const [editingTrack, setEditingTrack] = useState<Track | null>(null);
   const [editingNotesTrack, setEditingNotesTrack] = useState<Track | null>(null);
+  const [editingNotesStartBar, setEditingNotesStartBar] = useState(0);
+  const [editingNotesClip, setEditingNotesClip] = useState<TrackClip | null>(
+    null
+  );
+  const [tempoInput, setTempoInput] = useState("120");
+  const [timeSignatureNumeratorInput, setTimeSignatureNumeratorInput] =
+    useState("4");
   const [playheadTick, setPlayheadTick] = useState(0);
   const [loopRange, setLoopRange] = useState<TickRange | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
@@ -214,6 +224,43 @@ export default function CreatePage() {
       );
   }, [hasUnsavedChanges]);
   const snapshot = draftSnapshot;
+  const songTempo = snapshot?.tempoBpm;
+  const songTimeSignatureNumerator = snapshot?.timeSignature.numerator;
+  const songTimeSignatureDenominator = snapshot?.timeSignature.denominator;
+  useEffect(() => {
+    if (
+      songTempo === undefined ||
+      songTimeSignatureNumerator === undefined
+    ) {
+      return;
+    }
+    setTempoInput(String(songTempo));
+    setTimeSignatureNumeratorInput(String(songTimeSignatureNumerator));
+  }, [
+    activeProjectId,
+    songTempo,
+    songTimeSignatureNumerator,
+  ]);
+  useEffect(() => {
+    if (
+      songTempo === undefined ||
+      songTimeSignatureNumerator === undefined ||
+      songTimeSignatureDenominator === undefined ||
+      !engine
+    ) {
+      return;
+    }
+    engine.transport.bpm.value = songTempo;
+    engine.transport.timeSignature = [
+      songTimeSignatureNumerator,
+      songTimeSignatureDenominator,
+    ];
+  }, [
+    engine,
+    songTempo,
+    songTimeSignatureDenominator,
+    songTimeSignatureNumerator,
+  ]);
   const movePlayhead = useCallback(
     (tick: number) => {
       setPlayheadTick(tick);
@@ -233,6 +280,29 @@ export default function CreatePage() {
   ) => {
     setDraftSnapshot((current) => (current ? update(current) : current));
     setHasUnsavedChanges(true);
+  };
+  const commitTempo = () => {
+    const tempoBpm = Number(tempoInput);
+    if (!Number.isFinite(tempoBpm) || tempoBpm <= 0) {
+      setTempoInput(String(snapshot?.tempoBpm ?? 120));
+      return;
+    }
+    if (tempoBpm === snapshot?.tempoBpm) return;
+    updateDraftSnapshot((current) => ({ ...current, tempoBpm }));
+  };
+  const commitTimeSignatureNumerator = () => {
+    const numerator = Number(timeSignatureNumeratorInput);
+    if (!Number.isInteger(numerator) || numerator <= 0) {
+      setTimeSignatureNumeratorInput(
+        String(snapshot?.timeSignature.numerator ?? 4)
+      );
+      return;
+    }
+    if (numerator === snapshot?.timeSignature.numerator) return;
+    updateDraftSnapshot((current) => ({
+      ...current,
+      timeSignature: { ...current.timeSignature, numerator },
+    }));
   };
 
   useEffect(() => {
@@ -340,6 +410,7 @@ export default function CreatePage() {
         instrument,
         effects: [],
         events: [],
+        clips: [],
         volumeDb: 0,
         pan: 0,
         muted: false,
@@ -400,23 +471,7 @@ export default function CreatePage() {
       snapshot.timeSignature.denominator;
   const bars =
     snapshot && ticksPerBar
-      ? Math.max(
-          4,
-          Math.min(
-            64,
-            Math.ceil(
-              snapshot.tracks.reduce(
-                (end, track) =>
-                  track.events.reduce(
-                    (trackEnd, event) =>
-                      Math.max(trackEnd, event.startTick + event.durationTicks),
-                    end
-                  ),
-                0
-              ) / ticksPerBar
-            )
-          )
-        )
+      ? Math.max(4, Math.ceil(getSongEndTick(snapshot) / ticksPerBar))
       : 4;
 
   return (
@@ -529,11 +584,73 @@ export default function CreatePage() {
                 <h2 className="text-base font-semibold">
                   {snapshot?.title ?? "Loading song"}
                 </h2>
-                <p className="text-[10px] text-muted-foreground">
-                  {snapshot
-                    ? `${snapshot.tempoBpm} BPM · ${snapshot.timeSignature.numerator}/${snapshot.timeSignature.denominator} · ${snapshot.tracks.length} tracks`
-                    : "Loading your song…"}
-                </p>
+                {snapshot ? (
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px]">
+                    <label className="flex items-center gap-1 text-muted-foreground">
+                      BPM
+                      <input
+                        aria-label="Tempo in BPM"
+                        className="h-6 w-14 rounded border border-input bg-card px-1.5 text-foreground outline-none focus:border-primary"
+                        type="number"
+                        min={1}
+                        step="any"
+                        value={tempoInput}
+                        onChange={(event) => setTempoInput(event.target.value)}
+                        onBlur={commitTempo}
+                        disabled={isEditorBusy}
+                      />
+                    </label>
+                    <label className="flex items-center gap-1 text-muted-foreground">
+                      Time
+                      <input
+                        aria-label="Time signature numerator"
+                        className="h-6 w-10 rounded border border-input bg-card px-1.5 text-center text-foreground outline-none focus:border-primary"
+                        type="number"
+                        min={1}
+                        step={1}
+                        value={timeSignatureNumeratorInput}
+                        onChange={(event) =>
+                          setTimeSignatureNumeratorInput(event.target.value)
+                        }
+                        onBlur={commitTimeSignatureNumerator}
+                        disabled={isEditorBusy}
+                      />
+                      <span className="text-foreground">/</span>
+                      <select
+                        aria-label="Time signature denominator"
+                        className="h-6 rounded border border-input bg-card px-1.5 text-foreground outline-none focus:border-primary"
+                        value={snapshot.timeSignature.denominator}
+                        onChange={(event) => {
+                          const denominator = TIME_SIGNATURE_DENOMINATORS.find(
+                            (value) => value === Number(event.target.value)
+                          );
+                          if (denominator === undefined) return;
+                          updateDraftSnapshot((current) => ({
+                            ...current,
+                            timeSignature: {
+                              ...current.timeSignature,
+                              denominator,
+                            },
+                          }));
+                        }}
+                        disabled={isEditorBusy}
+                      >
+                        {TIME_SIGNATURE_DENOMINATORS.map((denominator) => (
+                          <option key={denominator} value={denominator}>
+                            {denominator}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <span className="text-muted-foreground">
+                      {snapshot.tracks.length} tracks
+                    </span>
+                  </div>
+                ) : (
+                  <p className="text-[10px] text-muted-foreground">
+                    Loading your song…
+                  </p>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[10px] text-muted-foreground" aria-live="polite">
@@ -570,6 +687,7 @@ export default function CreatePage() {
                   onError={setApiError}
                   loopRange={loopRange}
                   onClearLoop={() => changeLoopRange(null)}
+                  onSeek={movePlayhead}
                 />
               </div>
               <MasterChannelStrip />
@@ -593,9 +711,11 @@ export default function CreatePage() {
                 setApiError(null);
                 setEditingTrack(track);
               }}
-              onEditNotes={(track) => {
+              onEditNotes={(track, startBar, clip) => {
                 setApiError(null);
                 setEditingNotesTrack(track);
+                setEditingNotesStartBar(startBar);
+                setEditingNotesClip(clip);
               }}
               onRemoveTrack={(trackId) => void handleRemoveTrack(trackId)}
               onUpdateTrack={handleUpdateTrack}
@@ -668,13 +788,19 @@ export default function CreatePage() {
       )}
       {editingNotesTrack && snapshot && (
         <NoteTimelineDialog
-          key={editingNotesTrack.id}
+          key={`${editingNotesTrack.id}-${editingNotesClip?.id ?? editingNotesStartBar}`}
+          song={snapshot}
           track={editingNotesTrack}
           timeSignature={snapshot.timeSignature}
+          startBar={editingNotesStartBar}
+          clip={editingNotesClip}
           open
+          onLoopRangeChange={changeLoopRange}
+          onSeek={movePlayhead}
           onOpenChange={(open) => {
             if (!open) {
               setEditingNotesTrack(null);
+              setEditingNotesClip(null);
             }
           }}
           onSave={handleUpdateTrack}

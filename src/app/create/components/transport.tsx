@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useAudio } from "@/contexts/AudioContext";
 import {
+  getSongEndTick,
   TICKS_PER_QUARTER_NOTE,
   type ProjectDocument,
   type TickRange,
@@ -14,6 +15,7 @@ interface TransportProps {
   disabled?: boolean;
   onError?: (error: string | null) => void;
   onClearLoop: () => void;
+  onSeek: (tick: number) => void;
 }
 
 function getErrorMessage(error: unknown): string {
@@ -26,8 +28,10 @@ export function Transport({
   disabled = false,
   onError,
   onClearLoop,
+  onSeek,
 }: TransportProps) {
   const {
+    engine,
     isPlaying,
     playSong,
     stopPlayback,
@@ -55,10 +59,15 @@ export function Transport({
     onError?.(null);
     try {
       await playSong(song);
+      if (engine) onSeek(engine.transport.ticks);
     } catch (error) {
       onError?.(getErrorMessage(error));
     }
-  }, [onError, playSong, song]);
+  }, [engine, onError, onSeek, playSong, song]);
+  const handleStop = useCallback(() => {
+    stopPlayback();
+    if (engine) onSeek(engine.transport.ticks);
+  }, [engine, onSeek, stopPlayback]);
 
   useEffect(() => {
     const handleSpacebar = (event: KeyboardEvent) => {
@@ -82,7 +91,7 @@ export function Transport({
         target instanceof HTMLElement &&
         (target.isContentEditable ||
           target.closest(
-            "a, button, input, select, textarea, [role='dialog'], [contenteditable='true']"
+            "a, button, input, select, textarea, [role='button'], [role='dialog'], [contenteditable='true']"
           ))
       ) {
         return;
@@ -90,7 +99,7 @@ export function Transport({
 
       event.preventDefault();
       if (isPlaying) {
-        stopPlayback();
+        handleStop();
       } else {
         void handlePlay();
       }
@@ -98,7 +107,7 @@ export function Transport({
 
     window.addEventListener("keydown", handleSpacebar);
     return () => window.removeEventListener("keydown", handleSpacebar);
-  }, [disabled, handlePlay, hasNotes, isPlaying, song, stopPlayback]);
+  }, [disabled, handlePlay, handleStop, hasNotes, isPlaying, song]);
 
   const controlClass =
     "h-7 min-w-12 rounded border border-border px-2 text-[9px] font-semibold tracking-wide text-muted-foreground transition-colors hover:border-primary/60 hover:text-primary disabled:cursor-not-allowed disabled:opacity-35";
@@ -111,6 +120,16 @@ export function Transport({
     const beat =
       Math.floor((tick % ticksPerBar) / TICKS_PER_QUARTER_NOTE) + 1;
     return `${bar}.${beat}`;
+  };
+  const songEndTick = song ? getSongEndTick(song) : 0;
+  const handleSkipToStart = () => {
+    skipToStart();
+    onSeek(0);
+  };
+  const handleSkipToEnd = () => {
+    if (!song) return;
+    skipToEnd(song);
+    onSeek(songEndTick);
   };
 
   return (
@@ -125,7 +144,7 @@ export function Transport({
           aria-label="Skip to start"
           title="Skip to start"
           disabled={!song || disabled}
-          onClick={skipToStart}
+          onClick={handleSkipToStart}
         >
           START
         </button>
@@ -145,7 +164,7 @@ export function Transport({
           aria-label="Stop playback"
           title="Stop playback"
           disabled={!song || disabled || !isPlaying}
-          onClick={stopPlayback}
+          onClick={handleStop}
         >
           STOP
         </button>
@@ -155,7 +174,7 @@ export function Transport({
           aria-label="Skip to song end"
           title="Skip to song end"
           disabled={!song || disabled}
-          onClick={() => song && skipToEnd(song)}
+          onClick={handleSkipToEnd}
         >
           END
         </button>

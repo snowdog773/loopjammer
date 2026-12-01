@@ -48,6 +48,7 @@ export const dawProjectTypeDefs = `
   extend type Query {
     myDawProjects: [DawProject!]!
     dawProject(projectId: ID!): DawProject
+    dawProjectPreview(projectId: ID!): JSON
     dawProjectBranches(projectId: ID!): [DawBranch!]!
     dawBranchHead(branchId: ID!): DawRevision
     dawRevision(revisionId: ID!): DawRevision
@@ -55,6 +56,8 @@ export const dawProjectTypeDefs = `
 
   extend type Mutation {
     createDawProject(snapshot: JSON!): DawProject!
+    cloneDawProject(projectId: ID!): DawProject!
+    deleteDawProject(projectId: ID!): Boolean!
     createDawBranch(projectId: ID!, name: String!, fromRevisionId: ID): DawBranch!
     saveDawRevision(branchId: ID!, snapshot: JSON!, parentRevisionIds: [ID!]!): DawRevision!
     addDawProjectMember(projectId: ID!, auth0Id: String!, role: DawCollaboratorRole!): DawProjectMember!

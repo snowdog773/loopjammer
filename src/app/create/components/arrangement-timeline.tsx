@@ -7,6 +7,7 @@ import {
   TICKS_PER_QUARTER_NOTE,
   type TickRange,
   type Track,
+  type TrackClip,
 } from "@/lib/daw/projectModel";
 
 interface ArrangementTimelineProps {
@@ -24,7 +25,11 @@ interface ArrangementTimelineProps {
   onLoopRangeChange: (range: TickRange | null) => void;
   onAddTrack: () => void;
   onEditTrack: (track: Track) => void;
-  onEditNotes: (track: Track) => void;
+  onEditNotes: (
+    track: Track,
+    startBar: number,
+    clip: TrackClip | null
+  ) => void;
   onRemoveTrack: (trackId: string) => void;
   onUpdateTrack: (track: Track) => Promise<boolean>;
 }
@@ -74,13 +79,29 @@ export function ArrangementTimeline({
   onRemoveTrack,
   onUpdateTrack,
 }: ArrangementTimelineProps) {
-  const totalTicks = bars * ticksPerBar;
+  const [trailingBars, setTrailingBars] = useState(12);
+  const timelineBars = bars + trailingBars;
+  const totalTicks = timelineBars * ticksPerBar;
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const trackHeaderRef = useRef<HTMLDivElement>(null);
   const rulerRef = useRef<HTMLDivElement>(null);
   const playheadLineRef = useRef<HTMLDivElement>(null);
   const playheadHandleRef = useRef<HTMLButtonElement>(null);
   const rulerDragRef = useRef<RulerDrag | null>(null);
   const playheadDragRef = useRef<number | null>(null);
   const [loopPreview, setLoopPreview] = useState<TickRange | null>(null);
+  const [pixelsPerBar, setPixelsPerBar] = useState(160);
+  const timelineWidth = timelineBars * pixelsPerBar;
+
+  const handleTimelineScroll = () => {
+    const container = scrollContainerRef.current;
+    if (
+      container &&
+      container.scrollLeft + container.clientWidth >= container.scrollWidth - 200
+    ) {
+      setTrailingBars((current) => current + 16);
+    }
+  };
 
   const getTickAtClientX = (clientX: number): number => {
     const ruler = rulerRef.current;
@@ -96,7 +117,17 @@ export function ArrangementTimeline({
     if (!engine) return;
 
     const transport = engine.transport;
-    const syncPosition = () => onPlayheadChange(transport.ticks);
+    const syncPosition = () => {
+      const tick = transport.ticks;
+      const left = `${tickToPercent(tick, totalTicks)}%`;
+      if (playheadLineRef.current) {
+        playheadLineRef.current.style.left = left;
+      }
+      if (playheadHandleRef.current) {
+        playheadHandleRef.current.style.left = left;
+      }
+      onPlayheadChange(tick);
+    };
     transport.on("stop", syncPosition);
     transport.on("pause", syncPosition);
     transport.on("ticks", syncPosition);
@@ -110,12 +141,12 @@ export function ArrangementTimeline({
 
     let frameId = 0;
     const updatePlayhead = () => {
-      const percent = `${tickToPercent(transport.ticks, totalTicks)}%`;
+      const left = `${tickToPercent(transport.ticks, totalTicks)}%`;
       if (playheadLineRef.current) {
-        playheadLineRef.current.style.left = percent;
+        playheadLineRef.current.style.left = left;
       }
       if (playheadHandleRef.current) {
-        playheadHandleRef.current.style.left = percent;
+        playheadHandleRef.current.style.left = left;
       }
       frameId = requestAnimationFrame(updatePlayhead);
     };
@@ -127,6 +158,37 @@ export function ArrangementTimeline({
       transport.off("ticks", syncPosition);
     };
   }, [engine, isPlaying, onPlayheadChange, totalTicks]);
+
+  const playheadPercent = tickToPercent(playheadTick, totalTicks);
+  useEffect(() => {
+    if (isPlaying) return;
+    const left = `${playheadPercent}%`;
+    if (playheadLineRef.current) {
+      playheadLineRef.current.style.left = left;
+    }
+    if (playheadHandleRef.current) {
+      playheadHandleRef.current.style.left = left;
+    }
+  }, [isPlaying, playheadPercent]);
+
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    const handle = playheadHandleRef.current;
+    if (!container || !handle) return;
+
+    const containerBounds = container.getBoundingClientRect();
+    const handleBounds = handle.getBoundingClientRect();
+    const visibleTimelineLeft =
+      trackHeaderRef.current?.getBoundingClientRect().right ??
+      containerBounds.left + 240;
+    const rightMargin = 24;
+    if (handleBounds.left < visibleTimelineLeft) {
+      container.scrollLeft -= visibleTimelineLeft - handleBounds.left + rightMargin;
+    } else if (handleBounds.right > containerBounds.right - rightMargin) {
+      container.scrollLeft +=
+        handleBounds.right - containerBounds.right + rightMargin;
+    }
+  }, [playheadTick, timelineBars, pixelsPerBar]);
 
   const handleRulerPointerDown = (
     event: React.PointerEvent<HTMLDivElement>
@@ -232,27 +294,59 @@ export function ArrangementTimeline({
   const loopRight = shownLoop
     ? tickToPercent(shownLoop.endTick, totalTicks)
     : 0;
-  const playheadPercent = tickToPercent(playheadTick, totalTicks);
-
   return (
     <section className="min-w-0 overflow-hidden rounded border border-border bg-card">
-      <div className="w-full min-w-0 overflow-x-auto">
-        <div className="relative min-w-[49rem]">
-          <div className="grid grid-cols-[15rem_minmax(34rem,1fr)] border-b border-border bg-muted/40">
-            <div className="border-r border-border px-2.5 py-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border px-3 py-2">
+        <span className="text-[10px] text-muted-foreground">
+          {timelineBars} bars · {tracks.length}{" "}
+          {tracks.length === 1 ? "track" : "tracks"}
+        </span>
+        <label className="flex w-48 items-center gap-2 text-[10px] text-muted-foreground">
+          Zoom
+          <input
+            aria-label="Song timeline zoom"
+            className="min-w-0 flex-1 accent-primary"
+            type="range"
+            min={64}
+            max={320}
+            step={16}
+            value={pixelsPerBar}
+            onChange={(event) => setPixelsPerBar(Number(event.target.value))}
+          />
+          <span className="w-10 text-right tabular-nums">{pixelsPerBar}px</span>
+        </label>
+      </div>
+      <div
+        ref={scrollContainerRef}
+        className="max-h-[calc(100vh-230px)] overflow-auto"
+        onScroll={handleTimelineScroll}
+      >
+        <div
+          className="relative"
+          style={{
+            width: `max(100%, calc(15rem + ${timelineWidth}px))`,
+          }}
+        >
+          <div className="sticky top-0 z-30 grid grid-cols-[15rem_minmax(0,1fr)] border-b border-border bg-muted/40">
+            <div
+              ref={trackHeaderRef}
+              className="sticky left-0 z-40 border-r border-border bg-muted/40 px-2.5 py-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
+            >
               Tracks and mix
             </div>
             <div
               ref={rulerRef}
               className="relative grid min-h-8 touch-none select-none cursor-crosshair"
-              style={{ gridTemplateColumns: `repeat(${bars}, minmax(0, 1fr))` }}
+              style={{
+                gridTemplateColumns: `repeat(${timelineBars}, minmax(0, 1fr))`,
+              }}
               onPointerDown={handleRulerPointerDown}
               onPointerMove={handleRulerPointerMove}
               onPointerUp={(event) => finishRulerDrag(event)}
               onPointerCancel={(event) => finishRulerDrag(event, true)}
               aria-label="Timeline ruler. Click to move the playhead or drag to set a loop."
             >
-              {Array.from({ length: bars }, (_, index) => (
+              {Array.from({ length: timelineBars }, (_, index) => (
                 <div
                   key={index}
                   className="pointer-events-none border-r border-border px-2 py-1.5 text-[10px] text-muted-foreground last:border-r-0"
@@ -263,8 +357,7 @@ export function ArrangementTimeline({
               <button
                 ref={playheadHandleRef}
                 type="button"
-                className="absolute -top-0.5 z-30 h-3 w-3 -translate-x-1/2 cursor-grab touch-none rounded-full border-2 border-background bg-primary shadow-[0_0_8px_var(--primary)] active:cursor-grabbing"
-                style={{ left: `${playheadPercent}%` }}
+                className="absolute left-0 -top-0.5 z-30 h-3 w-3 -translate-x-1/2 cursor-grab touch-none rounded-full border-2 border-background bg-primary shadow-[0_0_8px_var(--primary)] active:cursor-grabbing"
                 aria-label="Drag playhead"
                 title="Drag to move the playhead"
                 onPointerDown={handlePlayheadPointerDown}
@@ -275,7 +368,6 @@ export function ArrangementTimeline({
             </div>
           </div>
 
-          <div className="max-h-[calc(100vh-230px)] overflow-auto">
             {loading ? (
               <div className="min-h-40 p-6 text-xs text-muted-foreground">
                 Loading your song…
@@ -285,11 +377,13 @@ export function ArrangementTimeline({
                 <TrackRow
                   key={track.id}
                   track={track}
-                  bars={bars}
+                  bars={timelineBars}
                   ticksPerBar={ticksPerBar}
                   disabled={disabled}
                   onEdit={() => onEditTrack(track)}
-                  onEditNotes={() => onEditNotes(track)}
+                  onEditNotes={(startBar, clip) =>
+                    onEditNotes(track, startBar, clip)
+                  }
                   onRemove={() => onRemoveTrack(track.id)}
                   onUpdate={onUpdateTrack}
                 />
@@ -313,8 +407,6 @@ export function ArrangementTimeline({
                 </button>
               </div>
             )}
-          </div>
-
           <div
             aria-hidden="true"
             className="pointer-events-none absolute bottom-0 left-[15rem] right-0 top-0 z-10"
@@ -330,8 +422,7 @@ export function ArrangementTimeline({
             )}
             <div
               ref={playheadLineRef}
-              className="absolute bottom-0 top-0 w-px bg-primary shadow-[0_0_6px_var(--primary)]"
-              style={{ left: `${playheadPercent}%` }}
+              className="absolute bottom-0 left-0 top-0 w-px bg-primary shadow-[0_0_6px_var(--primary)]"
             />
           </div>
         </div>
