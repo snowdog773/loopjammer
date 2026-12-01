@@ -5,8 +5,8 @@ import { useAudio } from "@/contexts/AudioContext"; // adjust the path as needed
 
 export default function MasterChannelStrip() {
   const { panVolMaster } = useAudio();
-  const [volume, setVolume] = useState(0); // dB
-  const [pan, setPan] = useState(0); // -1 (left) to 1 (right)
+  const [volume, setVolume] = useState(0);
+  const [pan, setPan] = useState(0);
 
   const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newVolume = parseFloat(e.target.value);
@@ -21,44 +21,56 @@ export default function MasterChannelStrip() {
   };
 
   return (
-    <div className="flex flex-col items-center justify-center p-4 bg-gray-100 rounded-lg shadow-md space-y-4 w-60">
-      <h2 className="text-lg font-semibold">Master</h2>
-
-      <StereoVuMeter />
-
-      <div className="w-full">
-        <label className="block text-sm font-medium mb-1">Volume (dB)</label>
-        <input
-          type="range"
-          min={-96}
-          max={0}
-          step={0.05}
-          value={volume}
-          onChange={handleVolumeChange}
-          className="w-full"
-        />
-        <div className="text-center text-xs mt-1">{volume.toFixed(1)} dB</div>
-      </div>
-
-      <div className="w-full">
-        <label className="block text-sm font-medium mb-1">Pan</label>
-        <input
-          type="range"
-          min={-1}
-          max={1}
-          step={0.01}
-          value={pan}
-          onChange={handlePanChange}
-          className="w-full"
-        />
-        <div className="text-center text-xs mt-1">
-          {pan < 0
-            ? `L ${Math.abs(pan).toFixed(2)}`
-            : pan > 0
-            ? `R ${pan.toFixed(2)}`
-            : "Center"}
+    <section
+      aria-label="Master channel"
+      className="flex min-w-[16rem] items-center gap-3 rounded border border-border bg-card px-2.5 py-2"
+    >
+      <div className="min-w-0 flex-1">
+        <div className="mb-1 flex items-center justify-between gap-2">
+          <h2 className="text-[9px] font-semibold tracking-[0.12em] text-muted-foreground">
+            MASTER
+          </h2>
+          <StereoVuMeter />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="grid min-w-0 grid-cols-[auto_1fr] items-center gap-x-1.5 text-[9px] text-muted-foreground">
+            <span>VOL</span>
+            <span className="text-right tabular-nums text-foreground">
+              {volume.toFixed(0)} dB
+            </span>
+            <input
+              aria-label="Master volume"
+              type="range"
+              min={-96}
+              max={0}
+              step={0.1}
+              value={volume}
+              onChange={handleVolumeChange}
+              className="col-span-2 h-3 w-full accent-primary"
+            />
+          </label>
+          <label className="grid min-w-0 grid-cols-[auto_1fr] items-center gap-x-1.5 text-[9px] text-muted-foreground">
+            <span>PAN</span>
+            <span className="text-right tabular-nums text-foreground">
+              {pan < 0
+                ? `L${Math.abs(pan).toFixed(1)}`
+                : pan > 0
+                  ? `R${pan.toFixed(1)}`
+                  : "C"}
+            </span>
+            <input
+              aria-label="Master pan"
+              type="range"
+              min={-1}
+              max={1}
+              step={0.01}
+              value={pan}
+              onChange={handlePanChange}
+              className="col-span-2 h-3 w-full accent-primary"
+            />
+          </label>
         </div>
       </div>
-    </div>
+    </section>
   );
 }

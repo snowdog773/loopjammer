@@ -1,7 +1,5 @@
 "use client";
 import { useState } from "react";
-import { Card, CardContent, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import Keyboard from "@/components/keyboard";
 import { useAudio } from "@/contexts/AudioContext";
 import { sliderToLogRange, logRangeToSlider } from "@/utils/linearLogarithmic";
@@ -12,7 +10,6 @@ export default function Page() {
     updateInstrument,
     startArpeggio,
     stopPlayback,
-    engine,
     instruments,
   } = useAudio();
 
@@ -35,7 +32,6 @@ export default function Page() {
   });
 
   const instrument = instruments.get("audition") || null;
-  console.log("Current Instrument:", instrument);
 
   const handlePlay = async () => {
     if (!instrument) {
@@ -105,24 +101,29 @@ export default function Page() {
   ] as const;
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-gray-50 p-6">
-      <div className="max-w-4xl w-full">
-        <Card>
-          <CardContent>
-            <CardTitle className="mb-6 text-2xl font-semibold">
-              Subtractive Synth
-            </CardTitle>
+    <main className="min-h-[calc(100vh-3rem)] p-3 sm:p-5">
+      <div className="mx-auto w-full max-w-5xl">
+        <header className="mb-4 border-b border-border pb-3">
+          <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-primary">
+            Instrument editor
+          </p>
+          <h1 className="mt-1 text-xl font-semibold">Subtractive Synth</h1>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Shape the tone, envelope, and filter for your sound.
+          </p>
+        </header>
+        <section className="rounded border border-border bg-card p-3 sm:p-4">
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 mb-6">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
               {/* Oscillator Section */}
-              <section>
-                <h3 className="font-semibold mb-4 text-lg border-b pb-2">
+              <section className="space-y-3 rounded border border-border p-3">
+                <h2 className="border-b border-border pb-2 text-[10px] font-semibold uppercase tracking-wide">
                   Oscillator
-                </h3>
-                <label className="block mb-4">
-                  Waveform:
+                </h2>
+                <label className="block text-[10px] text-muted-foreground">
+                  Waveform
                   <select
-                    className="ml-2 rounded border px-2 py-1 w-full mt-1"
+                    className="mt-1 h-7 w-full rounded border border-input bg-background px-2 text-xs text-foreground outline-none focus:border-primary"
                     value={oscillator.oscillatorType}
                     onChange={(e) =>
                       handleOscillatorChange("oscillatorType", e.target.value)
@@ -134,8 +135,8 @@ export default function Page() {
                     <option value="sawtooth">Sawtooth</option>
                   </select>
                 </label>
-                <label className="block">
-                  Detune (cents):
+                <label className="block text-[10px] text-muted-foreground">
+                  Detune · cents
                   <input
                     type="range"
                     min={-1200}
@@ -144,22 +145,28 @@ export default function Page() {
                     onChange={(e) =>
                       handleOscillatorChange("detune", Number(e.target.value))
                     }
-                    className="w-full mt-1"
+                    className="mt-1 h-3 w-full accent-primary"
                   />
-                  <span className="text-sm">{oscillator.detune}</span>
+                  <span className="block text-right text-[10px] tabular-nums text-foreground">
+                    {oscillator.detune}
+                  </span>
                 </label>
               </section>
 
               {/* Envelope Section */}
-              <section>
-                <h3 className="font-semibold mb-4 text-lg border-b pb-2">
+              <section className="space-y-3 rounded border border-border p-3">
+                <h2 className="border-b border-border pb-2 text-[10px] font-semibold uppercase tracking-wide">
                   Envelope (ADSR)
-                </h3>
+                </h2>
                 {adsrValues.map((param) => (
-                  <label key={param.control} className="block mb-4">
-                    {param.control.charAt(0).toUpperCase() +
-                      param.control.slice(1)}
-                    :
+                  <label key={param.control} className="grid gap-1 text-[10px] text-muted-foreground">
+                    <span className="flex justify-between">
+                      {param.control.charAt(0).toUpperCase() +
+                        param.control.slice(1)}
+                      <span className="tabular-nums text-foreground">
+                        {envelope[param.control].toFixed(2)}
+                      </span>
+                    </span>
                     <input
                       type="range"
                       min={param.min}
@@ -172,22 +179,21 @@ export default function Page() {
                           Number(e.target.value)
                         )
                       }
-                      className="ml-2 w-24 inline-block align-middle"
+                      className="h-3 w-full accent-primary"
                     />
-                    <span className="ml-1">s</span>
                   </label>
                 ))}
               </section>
 
               {/* Filter Section */}
-              <section>
-                <h3 className="font-semibold mb-4 text-lg border-b pb-2">
+              <section className="space-y-3 rounded border border-border p-3">
+                <h2 className="border-b border-border pb-2 text-[10px] font-semibold uppercase tracking-wide">
                   Filter
-                </h3>
-                <label className="block mb-4">
-                  Type:
+                </h2>
+                <label className="block text-[10px] text-muted-foreground">
+                  Type
                   <select
-                    className="ml-2 rounded border px-2 py-1 w-full mt-1"
+                    className="mt-1 h-7 w-full rounded border border-input bg-background px-2 text-xs text-foreground outline-none focus:border-primary"
                     value={filter.filterType}
                     onChange={(e) =>
                       handleFilterChange("filterType", e.target.value)
@@ -199,8 +205,8 @@ export default function Page() {
                     <option value="notch">Notch</option>
                   </select>
                 </label>
-                <label className="block mb-4">
-                  Frequency (Hz):
+                <label className="block text-[10px] text-muted-foreground">
+                  Frequency · Hz
                   <input
                     type="range"
                     min={0}
@@ -212,14 +218,14 @@ export default function Page() {
                       const freq = sliderToLogRange(sliderVal, 20, 20000);
                       handleFilterChange("filterFrequency", freq);
                     }}
-                    className="w-full mt-1"
+                    className="mt-1 h-3 w-full accent-primary"
                   />
-                  <span className="text-sm">
+                  <span className="block text-right text-[10px] tabular-nums text-foreground">
                     {Math.round(filter.filterFrequency)} Hz
                   </span>
                 </label>
-                <label className="block">
-                  Resonance (Q):
+                <label className="block text-[10px] text-muted-foreground">
+                  Resonance · Q
                   <input
                     type="range"
                     min={0}
@@ -231,9 +237,9 @@ export default function Page() {
                       const freq = sliderToLogRange(sliderVal, 0.5, 12);
                       handleFilterChange("filterResonance", freq);
                     }}
-                    className="w-full mt-1"
+                    className="mt-1 h-3 w-full accent-primary"
                   />
-                  <span className="text-sm">
+                  <span className="block text-right text-[10px] tabular-nums text-foreground">
                     {filter.filterResonance.toFixed(1)}
                   </span>
                 </label>
@@ -241,18 +247,32 @@ export default function Page() {
             </div>
 
             {/* Buttons */}
-            <div className="flex gap-4 justify-center">
-              <Button onClick={handlePlay}>Test Tone</Button>
-              <Button onClick={handleArpeggio}>Start Arpeggio</Button>
-              <Button onClick={stopPlayback} variant="destructive">
+            <div className="mt-3 flex flex-wrap gap-1.5 border-t border-border pt-3">
+              <button
+                className="h-7 rounded bg-primary px-2.5 text-[10px] font-semibold text-primary-foreground hover:bg-primary/90"
+                onClick={handlePlay}
+              >
+                Test tone
+              </button>
+              <button
+                className="h-7 rounded border border-border px-2.5 text-[10px] font-medium text-foreground hover:bg-muted"
+                onClick={handleArpeggio}
+              >
+                Arpeggio
+              </button>
+              <button
+                className="h-7 rounded border border-destructive/40 px-2.5 text-[10px] font-medium text-destructive hover:bg-destructive/10"
+                onClick={stopPlayback}
+              >
                 Stop Playback
-              </Button>
+              </button>
             </div>
             {instrument?.id === "audition" && (
-              <Keyboard startOctave={3} endOctave={4} instrumentId="audition" />
+              <div className="mt-3 overflow-x-auto">
+                <Keyboard startOctave={3} endOctave={4} instrumentId="audition" />
+              </div>
             )}
-          </CardContent>
-        </Card>
+        </section>
       </div>
     </main>
   );

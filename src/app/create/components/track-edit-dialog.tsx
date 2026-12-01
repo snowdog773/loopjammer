@@ -2,27 +2,17 @@
 
 import { useState } from "react";
 import { nanoid } from "nanoid";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import {
   DAW_INSTRUMENTS,
   createInstrumentInstance,
   type DawInstrumentType,
 } from "@/lib/daw/instruments";
 import type { Track } from "@/lib/daw/projectModel";
+import { StudioDialog } from "./studio-dialog";
 
 interface TrackEditDialogProps {
   track: Track;
   open: boolean;
-  saving: boolean;
   error: string | null;
   onOpenChange: (open: boolean) => void;
   onSave: (track: Track) => Promise<boolean>;
@@ -38,7 +28,6 @@ const envelopeParameters = [
 export function TrackEditDialog({
   track,
   open,
-  saving,
   error,
   onOpenChange,
   onSave,
@@ -80,20 +69,18 @@ export function TrackEditDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <DialogHeader>
-            <DialogTitle>Edit track</DialogTitle>
-            <DialogDescription>
-              Changes are saved as a new project revision.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="grid gap-5">
+    <StudioDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Track settings"
+      description="Choose the instrument and shape its sound."
+    >
+      <form onSubmit={handleSubmit} className="flex min-h-0 flex-col">
+        <div className="grid gap-4 overflow-y-auto p-4">
             <label className="grid gap-2 text-sm font-medium">
               Track name
-              <Input
+              <input
+                className="h-8 rounded border border-input bg-background px-2.5 text-xs outline-none focus:border-primary focus:ring-1 focus:ring-primary"
                 autoFocus
                 maxLength={80}
                 required
@@ -110,7 +97,7 @@ export function TrackEditDialog({
             <label className="grid gap-2 text-sm font-medium">
               Instrument
               <select
-                className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+                className="h-8 rounded border border-input bg-background px-2.5 text-xs outline-none focus:border-primary focus:ring-1 focus:ring-primary"
                 value={draft.instrument.type}
                 onChange={(event) =>
                   handleInstrumentChange(event.target.value as DawInstrumentType)
@@ -124,28 +111,29 @@ export function TrackEditDialog({
               </select>
             </label>
 
-            <section className="space-y-3">
+            <section className="space-y-2 border-t border-border pt-3">
               <div>
-                <h3 className="text-sm font-semibold">Envelope (ADSR)</h3>
+                <h3 className="text-xs font-semibold tracking-wide">ENVELOPE · ADSR</h3>
                 <p className="text-xs text-muted-foreground">
                   Shape how each note starts and fades.
                 </p>
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-3">
                 {envelopeParameters.map(({ key, label, max }) => {
                   const value = Number(
                     draft.instrument.parameters[key] ??
                       DAW_INSTRUMENTS[0].parameters[key]
                   );
                   return (
-                    <label key={key} className="grid gap-2 text-sm">
-                      <span className="flex items-center justify-between">
+                    <label key={key} className="grid gap-1.5 text-xs">
+                      <span className="flex items-center justify-between text-muted-foreground">
                         {label}
-                        <span className="text-muted-foreground">
+                        <span className="tabular-nums text-foreground">
                           {value.toFixed(2)}
                         </span>
                       </span>
-                      <Input
+                      <input
+                        className="h-8 w-full rounded border border-input bg-background px-2 text-xs outline-none focus:border-primary focus:ring-1 focus:ring-primary"
                         type="number"
                         min={0}
                         max={max}
@@ -160,29 +148,31 @@ export function TrackEditDialog({
                 })}
               </div>
             </section>
-          </div>
+        </div>
 
-          {error && (
-            <p className="text-sm text-destructive" role="alert">
-              {error}
-            </p>
-          )}
+        {error && (
+          <p className="px-4 pb-2 text-xs text-destructive" role="alert">
+            {error}
+          </p>
+        )}
 
-          <DialogFooter>
-            <Button
+        <footer className="flex justify-end gap-2 border-t border-border px-4 py-3">
+            <button
               type="button"
-              variant="outline"
+              className="h-8 rounded border border-border px-3 text-xs font-medium text-muted-foreground hover:bg-muted"
               onClick={() => onOpenChange(false)}
-              disabled={saving}
             >
               Cancel
-            </Button>
-            <Button type="submit" disabled={saving || !draft.name.trim()}>
-              {saving ? "Saving…" : "Save track"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+            </button>
+            <button
+              type="submit"
+              className="h-8 rounded bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-40"
+              disabled={!draft.name.trim()}
+            >
+              Apply
+            </button>
+        </footer>
+      </form>
+    </StudioDialog>
   );
 }

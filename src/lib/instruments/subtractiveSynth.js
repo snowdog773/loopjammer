@@ -2,30 +2,39 @@ import * as Tone from "tone";
 
 export class SubtractiveSynth {
   constructor(config) {
-    const { attack, decay, sustain, release, id } = config || {};
+    const {
+      attack = 0.1,
+      decay = 0.1,
+      sustain = 0.5,
+      release = 1,
+      id,
+      oscillatorType = "sine",
+      filterType = "lowpass",
+      filterFrequency = 1000,
+      filterResonance = 1,
+      filterRolloff = -24,
+    } = config || {};
     this.id = id;
     this.type = "subtractiveSynth";
 
-    // Create a PolySynth with Tone.Synth voices
     this.synth = new Tone.PolySynth(Tone.Synth, {
       oscillator: {
-        type: "sine",
+        type: oscillatorType,
       },
       envelope: {
-        attack: attack || 0.1,
-        decay: decay || 0.1,
-        sustain: sustain || 0.5,
-        release: release || 1.0,
+        attack,
+        decay,
+        sustain,
+        release,
       },
     });
     this.oscillatorGain = new Tone.Gain(1);
     this.oscillatorChangeTimeout = null;
     this.filter = new Tone.Filter({
-      type: "lowpass",
-      frequency: 1000,
-
-      rolloff: -24,
-      Q: 1,
+      type: filterType,
+      frequency: filterFrequency,
+      rolloff: filterRolloff,
+      Q: filterResonance,
     });
   }
 
@@ -36,11 +45,11 @@ export class SubtractiveSynth {
   }
 
   // Play multiple notes, or a single note string
-  play(note, length = "8n") {
+  play(note, length = "8n", time, velocity = 1) {
     if (Array.isArray(note)) {
-      this.synth.triggerAttackRelease(note, length);
+      this.synth.triggerAttackRelease(note, length, time, velocity);
     } else {
-      this.synth.triggerAttackRelease(note, length);
+      this.synth.triggerAttackRelease(note, length, time, velocity);
     }
   }
 

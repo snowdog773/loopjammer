@@ -2,16 +2,8 @@ import React from "react";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-// import { Auth0ProviderClient } from "@/components/auth0-client-provider";
-// import { ReduxProvider } from "./redux-provider";
 import Providers from "@/components/providers";
-import { AppSidebar } from "@/components/app-sidebar";
-import { SidebarRight } from "@/components/sidebar-right";
-import {
-  SidebarProvider,
-  SidebarInset,
-  SidebarTrigger,
-} from "@/components/ui/sidebar";
+import { AppFrame } from "@/components/app-frame";
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
@@ -39,25 +31,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
+    <html lang="en" className="dark" suppressHydrationWarning>
+      <body className={`${geistSans.variable} ${geistMono.variable}`}>
         <Providers>
-          <SidebarProvider
-            style={
-              {
-                "--sidebar-width": "calc(var(--spacing) * 55)",
-                "--header-height": "calc(var(--spacing) * 12)",
-              } as React.CSSProperties
-            }
-          >
-            <AppSidebar variant="inset" />
-            <SidebarTrigger />
-            <SidebarInset className="min-h-screen">{children}</SidebarInset>
-            {/* <SidebarTrigger /> */}
-            <SidebarRight />
-          </SidebarProvider>
+          <AppFrame>{children}</AppFrame>
         </Providers>
       </body>
     </html>

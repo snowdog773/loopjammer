@@ -1,20 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApolloClient, useMutation, useQuery } from "@apollo/client";
 import { nanoid } from "nanoid";
-import { GitBranch, Plus } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   DAW_INSTRUMENTS,
   createInstrumentInstance,
@@ -23,7 +11,6 @@ import {
 import {
   DAW_BRANCH_HEAD,
   DAW_PROJECT_BRANCHES,
-  CREATE_DAW_BRANCH,
   CREATE_DAW_PROJECT,
   MY_DAW_PROJECTS,
   SAVE_DAW_REVISION,
@@ -35,10 +22,16 @@ import {
   PROJECT_FORMAT_VERSION,
   TICKS_PER_QUARTER_NOTE,
   type ProjectDocument,
+  type TickRange,
   type Track,
 } from "@/lib/daw/projectModel";
 import { TrackEditDialog } from "./components/track-edit-dialog";
-import { TrackRow } from "./components/track-row";
+import { NoteTimelineDialog } from "./components/note-timeline-dialog";
+import { StudioDialog } from "./components/studio-dialog";
+import { Transport } from "./components/transport";
+import { ArrangementTimeline } from "./components/arrangement-timeline";
+import MasterChannelStrip from "@/components/layout/MasterChannelStrip";
+import { useAudio } from "@/contexts/AudioContext";
 
 interface MyDawProjectsData {
   myDawProjects: DawProjectSummary[];
@@ -56,13 +49,14 @@ interface CreateDawProjectData {
   createDawProject: DawProjectSummary;
 }
 
-interface CreateDawBranchData {
-  createDawBranch: DawBranch;
-}
-
 interface SaveDawRevisionData {
   saveDawRevision: DawRevision;
 }
+
+const primaryActionClass =
+  "h-7 rounded bg-primary px-2.5 text-[10px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-40";
+const secondaryActionClass =
+  "h-7 rounded border border-border px-2.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40";
 
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "An unexpected error occurred.";
@@ -78,16 +72,40 @@ function createEmptyProject(title: string): ProjectDocument {
   };
 }
 
+function normalizeSoloTracks(project: ProjectDocument): ProjectDocument {
+  let soloTrackFound = false;
+  return {
+    ...project,
+    tracks: project.tracks.map((track) => {
+      if (!track.solo) return track;
+      if (soloTrackFound) return { ...track, solo: false };
+      soloTrackFound = true;
+      return track.muted ? { ...track, muted: false } : track;
+    }),
+  };
+}
+
 export default function CreatePage() {
   const apolloClient = useApolloClient();
-  const [projectTitle, setProjectTitle] = useState("Untitled project");
+  const {
+    engine,
+    isPlaying,
+    seekToTick,
+    setLoopRange: applyLoopRange,
+  } = useAudio();
+  const [projectTitle, setProjectTitle] = useState("Untitled song");
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [activeBranchId, setActiveBranchId] = useState<string | null>(null);
-  const [newBranchName, setNewBranchName] = useState("");
-  const [branchDialogOpen, setBranchDialogOpen] = useState(false);
   const [addTrackDialogOpen, setAddTrackDialogOpen] = useState(false);
   const [editingTrack, setEditingTrack] = useState<Track | null>(null);
+  const [editingNotesTrack, setEditingNotesTrack] = useState<Track | null>(null);
+  const [playheadTick, setPlayheadTick] = useState(0);
+  const [loopRange, setLoopRange] = useState<TickRange | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
+  const [draftSnapshot, setDraftSnapshot] = useState<ProjectDocument | null>(
+    null
+  );
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
   const {
     data: projectsData,
@@ -128,8 +146,6 @@ export default function CreatePage() {
         : [],
     [branchesAreCurrent, branchesData?.dawProjectBranches]
   );
-  const activeBranch = branches.find((branch) => branch.id === activeBranchId);
-
   useEffect(() => {
     if (!activeProjectId) {
       setActiveBranchId(null);
@@ -161,16 +177,74 @@ export default function CreatePage() {
     branchHeadVariables?.branchId === activeBranchId
     ? branchHeadData?.dawBranchHead ?? null
     : null;
-  const snapshot = currentRevision?.snapshot ?? null;
+  const loadedRevisionId = useRef<string | null>(null);
+  useEffect(() => {
+    if (hasUnsavedChanges) {
+      return;
+    }
+    const revisionId = currentRevision?.id ?? null;
+    if (revisionId === loadedRevisionId.current) {
+      return;
+    }
+    loadedRevisionId.current = revisionId;
+    const loadedSnapshot = currentRevision?.snapshot ?? null;
+    const normalizedSnapshot = loadedSnapshot
+      ? normalizeSoloTracks(loadedSnapshot)
+      : null;
+    setDraftSnapshot(normalizedSnapshot);
+    setHasUnsavedChanges(
+      loadedSnapshot !== null &&
+        JSON.stringify(loadedSnapshot.tracks) !==
+          JSON.stringify(normalizedSnapshot?.tracks)
+    );
+  }, [currentRevision, hasUnsavedChanges]);
+  useEffect(() => {
+    if (!hasUnsavedChanges) {
+      return;
+    }
+    const preventLeavingWithUnsavedChanges = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", preventLeavingWithUnsavedChanges);
+    return () =>
+      window.removeEventListener(
+        "beforeunload",
+        preventLeavingWithUnsavedChanges
+      );
+  }, [hasUnsavedChanges]);
+  const snapshot = draftSnapshot;
+  const movePlayhead = useCallback(
+    (tick: number) => {
+      setPlayheadTick(tick);
+      seekToTick(tick);
+    },
+    [seekToTick]
+  );
+  const changeLoopRange = useCallback(
+    (range: TickRange | null) => {
+      setLoopRange(range);
+      applyLoopRange(range);
+    },
+    [applyLoopRange]
+  );
+  const updateDraftSnapshot = (
+    update: (current: ProjectDocument) => ProjectDocument
+  ) => {
+    setDraftSnapshot((current) => (current ? update(current) : current));
+    setHasUnsavedChanges(true);
+  };
+
+  useEffect(() => {
+    setPlayheadTick(0);
+    changeLoopRange(null);
+    seekToTick(0);
+  }, [activeProjectId, changeLoopRange, seekToTick]);
 
   const [createDawProject, { loading: creatingProject }] = useMutation<
     CreateDawProjectData,
     { snapshot: ProjectDocument }
   >(CREATE_DAW_PROJECT);
-  const [createDawBranch, { loading: creatingBranch }] = useMutation<
-    CreateDawBranchData,
-    { projectId: string; name: string; fromRevisionId?: string | null }
-  >(CREATE_DAW_BRANCH);
   const [saveDawRevision, { loading: savingRevision }] = useMutation<
     SaveDawRevisionData,
     { branchId: string; snapshot: ProjectDocument; parentRevisionIds: string[] }
@@ -191,21 +265,21 @@ export default function CreatePage() {
       });
       const projectId = result.data?.createDawProject.id;
       if (!projectId) {
-        throw new Error("The project was created without returning an ID.");
+        throw new Error("The song could not be created. Please try again.");
       }
       setActiveProjectId(projectId);
       setActiveBranchId(null);
+      setDraftSnapshot(null);
+      setHasUnsavedChanges(false);
       await refetchProjects();
     } catch (error) {
       setApiError(getErrorMessage(error));
     }
   };
 
-  const persistSnapshot = async (
-    nextSnapshot: ProjectDocument
-  ): Promise<boolean> => {
-    if (!activeBranchId) {
-      setApiError("Choose a project branch before saving changes.");
+  const saveSong = async (): Promise<boolean> => {
+    if (!activeBranchId || !snapshot) {
+      setApiError("Choose a song before saving changes.");
       return false;
     }
     setApiError(null);
@@ -213,50 +287,37 @@ export default function CreatePage() {
       const result = await saveDawRevision({
         variables: {
           branchId: activeBranchId,
-          snapshot: nextSnapshot,
+          snapshot,
           parentRevisionIds: currentRevision ? [currentRevision.id] : [],
         },
       });
       const revision = result.data?.saveDawRevision;
       if (!revision) {
-        throw new Error("The revision was saved without returning its data.");
+        throw new Error("The song could not be saved. Please try again.");
       }
 
+      setDraftSnapshot(snapshot);
+      setHasUnsavedChanges(false);
       apolloClient.writeQuery<DawBranchHeadData>({
         query: DAW_BRANCH_HEAD,
         variables: { branchId: activeBranchId },
         data: { dawBranchHead: revision },
       });
-      if (activeProjectId) {
-        const cachedBranches = apolloClient.readQuery<DawProjectBranchesData>({
-          query: DAW_PROJECT_BRANCHES,
-          variables: { projectId: activeProjectId },
-        });
-        if (cachedBranches) {
-          apolloClient.writeQuery<DawProjectBranchesData>({
-            query: DAW_PROJECT_BRANCHES,
-            variables: { projectId: activeProjectId },
-            data: {
-              dawProjectBranches: cachedBranches.dawProjectBranches.map(
-                (branch) =>
-                  branch.id === activeBranchId
-                    ? { ...branch, headRevisionId: revision.id }
-                    : branch
-              ),
-            },
-          });
-        }
-      }
       return true;
     } catch (error) {
       const message = getErrorMessage(error);
-      setApiError(message);
-      if (message.includes("Branch head changed")) {
+      const isSongConflict = message.includes("Branch head changed");
+      setApiError(
+        isSongConflict
+          ? "A newer version of this song was saved. Your edits are still here; select Save song again to keep them."
+          : message
+      );
+      if (isSongConflict) {
         try {
           await Promise.all([refetchBranchHead(), refetchBranches()]);
         } catch (refreshError) {
           setApiError(
-            `${message} The latest branch revision could not be reloaded: ${getErrorMessage(
+            `Could not check for a newer song version: ${getErrorMessage(
               refreshError
             )}`
           );
@@ -270,76 +331,59 @@ export default function CreatePage() {
     if (!snapshot) {
       return false;
     }
-    const nextTrack: Track = {
-      id: nanoid(),
-      name: `Track ${snapshot.tracks.length + 1}`,
-      instrument: createInstrumentInstance(type, nanoid()),
-      effects: [],
-      events: [],
-      volumeDb: 0,
-      pan: 0,
-      muted: false,
-      solo: false,
-    };
-    const saved = await persistSnapshot({
-      ...snapshot,
-      tracks: [...snapshot.tracks, nextTrack],
+    const trackId = nanoid();
+    const instrument = createInstrumentInstance(type, nanoid());
+    updateDraftSnapshot((current) => {
+      const nextTrack: Track = {
+        id: trackId,
+        name: `Track ${current.tracks.length + 1}`,
+        instrument,
+        effects: [],
+        events: [],
+        volumeDb: 0,
+        pan: 0,
+        muted: false,
+        solo: false,
+      };
+      return { ...current, tracks: [...current.tracks, nextTrack] };
     });
-    if (saved) {
-      setAddTrackDialogOpen(false);
-    }
-    return saved;
+    setAddTrackDialogOpen(false);
+    return true;
   };
 
   const handleUpdateTrack = async (updatedTrack: Track) => {
     if (!snapshot) {
       return false;
     }
-    return persistSnapshot({
-      ...snapshot,
-      tracks: snapshot.tracks.map((track) =>
-        track.id === updatedTrack.id ? updatedTrack : track
-      ),
-    });
+    let normalizedTrack = updatedTrack;
+    if (updatedTrack.solo && updatedTrack.muted) {
+      normalizedTrack = { ...updatedTrack, solo: false };
+    } else if (updatedTrack.solo) {
+      normalizedTrack = { ...updatedTrack, muted: false };
+    } else if (updatedTrack.muted) {
+      normalizedTrack = { ...updatedTrack, solo: false };
+    }
+    updateDraftSnapshot((current) => ({
+      ...current,
+      tracks: current.tracks.map((track) => {
+        if (track.id === normalizedTrack.id) return normalizedTrack;
+        if (normalizedTrack.solo && track.solo) {
+          return { ...track, solo: false };
+        }
+        return track;
+      }),
+    }));
+    return true;
   };
 
   const handleRemoveTrack = async (trackId: string) => {
     if (!snapshot) {
       return;
     }
-    await persistSnapshot({
-      ...snapshot,
-      tracks: snapshot.tracks.filter((track) => track.id !== trackId),
-    });
-  };
-
-  const handleCreateBranch = async (
-    event: React.FormEvent<HTMLFormElement>
-  ) => {
-    event.preventDefault();
-    if (!activeProjectId || !newBranchName.trim()) {
-      return;
-    }
-    setApiError(null);
-    try {
-      const result = await createDawBranch({
-        variables: {
-          projectId: activeProjectId,
-          name: newBranchName.trim(),
-          fromRevisionId: currentRevision?.id ?? null,
-        },
-      });
-      const branch = result.data?.createDawBranch;
-      if (!branch) {
-        throw new Error("The branch was created without returning its data.");
-      }
-      await refetchBranches();
-      setActiveBranchId(branch.id);
-      setNewBranchName("");
-      setBranchDialogOpen(false);
-    } catch (error) {
-      setApiError(getErrorMessage(error));
-    }
+    updateDraftSnapshot((current) => ({
+      ...current,
+      tracks: current.tracks.filter((track) => track.id !== trackId),
+    }));
   };
 
   const queryError =
@@ -349,42 +393,65 @@ export default function CreatePage() {
     null;
   const displayedError = apiError ?? queryError;
   const isProjectBusy = projectsLoading || creatingProject;
-  const isEditorBusy =
-    savingRevision || creatingBranch || branchesLoading || branchHeadLoading;
+  const isEditorBusy = savingRevision || branchesLoading || branchHeadLoading;
   const ticksPerBar =
     snapshot &&
     (TICKS_PER_QUARTER_NOTE * 4 * snapshot.timeSignature.numerator) /
       snapshot.timeSignature.denominator;
-  const bars = 4;
+  const bars =
+    snapshot && ticksPerBar
+      ? Math.max(
+          4,
+          Math.min(
+            64,
+            Math.ceil(
+              snapshot.tracks.reduce(
+                (end, track) =>
+                  track.events.reduce(
+                    (trackEnd, event) =>
+                      Math.max(trackEnd, event.startTick + event.durationTicks),
+                    end
+                  ),
+                0
+              ) / ticksPerBar
+            )
+          )
+        )
+      : 4;
 
   return (
     <main className="min-h-screen bg-background">
-      <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 p-4 md:p-6">
-        <header className="flex flex-col gap-4 border-b border-border pb-5 lg:flex-row lg:items-end lg:justify-between">
+      <div className="mx-auto flex w-full max-w-[1800px] min-w-0 flex-col gap-4 p-3 sm:p-4">
+        <header className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-3">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
-              LoopJammer Studio
+            <p className="text-[9px] font-semibold uppercase tracking-[0.18em] text-primary">
+              Music workspace
             </p>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight">
-              Arrangement
+            <h1 className="mt-0.5 text-xl font-semibold tracking-tight">
+              Studio
             </h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Build a track list and shape each instrument in its editor.
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Arrange and shape your song.
             </p>
           </div>
 
           {projects.length > 0 && (
-            <div className="flex flex-wrap items-end gap-3">
-              <label className="grid gap-1 text-xs font-medium text-muted-foreground">
-                Project
+            <div className="flex items-end gap-2">
+              <label className="grid gap-1 text-[10px] font-medium text-muted-foreground">
+                Song
                 <select
-                  className="h-9 min-w-48 rounded-md border border-input bg-background px-3 text-sm text-foreground"
+                  className="h-7 min-w-40 rounded border border-input bg-card px-2 text-xs text-foreground outline-none focus:border-primary"
                   value={activeProjectId ?? ""}
                   onChange={(event) => {
                     setActiveBranchId(null);
                     setActiveProjectId(event.target.value);
                   }}
-                  disabled={projectsLoading || creatingProject || savingRevision}
+                  disabled={
+                    projectsLoading ||
+                    creatingProject ||
+                    isEditorBusy ||
+                    hasUnsavedChanges
+                  }
                 >
                   {projects.map((project) => (
                     <option key={project.id} value={project.id}>
@@ -393,57 +460,29 @@ export default function CreatePage() {
                   ))}
                 </select>
               </label>
-              <label className="grid gap-1 text-xs font-medium text-muted-foreground">
-                Branch
-                <select
-                  className="h-9 min-w-36 rounded-md border border-input bg-background px-3 text-sm text-foreground"
-                  value={activeBranchId ?? ""}
-                  onChange={(event) => setActiveBranchId(event.target.value)}
-                  disabled={
-                    branchesLoading || branches.length === 0 || savingRevision
-                  }
-                >
-                  {branches.map((branch) => (
-                    <option key={branch.id} value={branch.id}>
-                      {branch.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-9"
-                onClick={() => setBranchDialogOpen(true)}
-                disabled={!activeProjectId || isEditorBusy}
-              >
-                <GitBranch className="mr-2 size-4" />
-                New branch
-              </Button>
             </div>
           )}
         </header>
 
         {displayedError && (
           <div
-            className="rounded-md border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive"
+            className="rounded border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive"
             role="alert"
           >
-            <p className="font-medium">Could not complete the DAW request.</p>
+            <p className="font-medium">Something went wrong with your song.</p>
             <p className="mt-1 break-words">{displayedError}</p>
           </div>
         )}
 
         {projectsError ? (
-          <section className="mx-auto w-full max-w-xl rounded-xl border bg-card p-6 text-center">
-            <h2 className="font-semibold">Projects could not be loaded</h2>
-            <p className="mt-2 text-sm text-muted-foreground">
+          <section className="mx-auto w-full max-w-xl rounded border border-border bg-card p-5 text-center">
+            <h2 className="text-sm font-semibold">Songs could not be loaded</h2>
+            <p className="mt-1 text-xs text-muted-foreground">
               Check the database connection, then retry.
             </p>
-            <Button
+            <button
               type="button"
-              variant="outline"
-              className="mt-4"
+              className={`${secondaryActionClass} mt-3`}
               onClick={() =>
                 void refetchProjects().catch((error) =>
                   setApiError(getErrorMessage(error))
@@ -451,258 +490,191 @@ export default function CreatePage() {
               }
             >
               Retry
-            </Button>
+            </button>
           </section>
         ) : projectsLoading && projects.length === 0 ? (
-          <div className="rounded-xl border bg-card p-8 text-sm text-muted-foreground">
-            Loading your projects…
+          <div className="rounded border border-border bg-card p-6 text-xs text-muted-foreground">
+            Loading your songs…
           </div>
         ) : projects.length === 0 ? (
-          <section className="mx-auto w-full max-w-xl rounded-xl border bg-card p-6 shadow-sm">
-            <h2 className="text-lg font-semibold">Start a new project</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Your first project starts with a main branch. Every saved change
-              becomes a revision you can build on.
+          <section className="mx-auto w-full max-w-xl rounded border border-border bg-card p-5">
+            <h2 className="text-base font-semibold">Start a new song</h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Create a song, add instrument tracks, and save your arrangement
+              when you are ready.
             </p>
-            <form onSubmit={handleCreateProject} className="mt-5 flex gap-2">
-              <Input
-                aria-label="Project name"
+            <form onSubmit={handleCreateProject} className="mt-4 flex gap-2">
+              <input
+                className="h-8 min-w-0 flex-1 rounded border border-input bg-background px-2.5 text-xs outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                aria-label="Song name"
                 maxLength={120}
                 required
                 value={projectTitle}
                 onChange={(event) => setProjectTitle(event.target.value)}
-                placeholder="Project name"
+                placeholder="Song name"
               />
-              <Button type="submit" disabled={creatingProject || !projectTitle.trim()}>
-                {creatingProject ? "Creating…" : "Create project"}
-              </Button>
+              <button
+                className={primaryActionClass}
+                type="submit"
+                disabled={creatingProject || !projectTitle.trim()}
+              >
+                {creatingProject ? "Creating…" : "Create song"}
+              </button>
             </form>
           </section>
         ) : (
           <>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-semibold">
-                  {snapshot?.title ?? activeBranch?.name ?? "Loading arrangement"}
+                <h2 className="text-base font-semibold">
+                  {snapshot?.title ?? "Loading song"}
                 </h2>
-                <p className="text-sm text-muted-foreground">
+                <p className="text-[10px] text-muted-foreground">
                   {snapshot
                     ? `${snapshot.tempoBpm} BPM · ${snapshot.timeSignature.numerator}/${snapshot.timeSignature.denominator} · ${snapshot.tracks.length} tracks`
-                    : "Loading the selected branch revision…"}
+                    : "Loading your song…"}
                 </p>
               </div>
-              <div className="flex items-center gap-3">
-                <span className="text-xs text-muted-foreground" aria-live="polite">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[10px] text-muted-foreground" aria-live="polite">
                   {savingRevision
-                    ? "Saving revision…"
-                    : currentRevision
-                      ? `Revision ${currentRevision.id.slice(0, 8)}`
-                      : "Loading revision"}
+                    ? "Saving song…"
+                    : hasUnsavedChanges
+                      ? "Unsaved changes"
+                      : "All changes saved"}
                 </span>
-                <Button
+                <button
                   type="button"
+                  className={secondaryActionClass}
+                  onClick={() => void saveSong()}
+                  disabled={!hasUnsavedChanges || isEditorBusy}
+                >
+                  {savingRevision ? "Saving…" : "Save song"}
+                </button>
+                <button
+                  type="button"
+                  className={primaryActionClass}
                   onClick={() => setAddTrackDialogOpen(true)}
                   disabled={!snapshot || isEditorBusy}
                 >
-                  <Plus className="mr-2 size-4" />
-                  Add track
-                </Button>
+                  + Add track
+                </button>
               </div>
             </div>
 
-            <section className="overflow-hidden rounded-xl border bg-card shadow-sm">
-              <div className="overflow-x-auto">
-                <div className="min-w-[920px]">
-                  <div className="flex border-b bg-muted/40">
-                    <div className="w-72 shrink-0 border-r px-3 py-2 text-xs font-medium text-muted-foreground">
-                      Track controls
-                    </div>
-                    <div
-                      className="grid min-h-9 flex-1"
-                      style={{
-                        gridTemplateColumns: `repeat(${bars}, minmax(0, 1fr))`,
-                      }}
-                    >
-                      {Array.from({ length: bars }, (_, index) => (
-                        <div
-                          key={index}
-                          className="border-r px-2 py-2 text-xs text-muted-foreground last:border-r-0"
-                        >
-                          Bar {index + 1}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {snapshot ? (
-                    snapshot.tracks.length > 0 ? (
-                      <ScrollArea className="max-h-[calc(100vh-330px)]">
-                        {snapshot.tracks.map((track) => (
-                          <TrackRow
-                            key={track.id}
-                            track={track}
-                            bars={bars}
-                            ticksPerBar={ticksPerBar ?? TICKS_PER_QUARTER_NOTE * 4}
-                            disabled={isEditorBusy}
-                            onEdit={() => {
-                              setApiError(null);
-                              setEditingTrack(track);
-                            }}
-                            onRemove={() => void handleRemoveTrack(track.id)}
-                            onUpdate={handleUpdateTrack}
-                          />
-                        ))}
-                      </ScrollArea>
-                    ) : (
-                      <div className="flex min-h-56 flex-col items-center justify-center gap-2 p-8 text-center">
-                        <div className="rounded-full bg-primary/10 p-3 text-primary">
-                          <Plus className="size-5" />
-                        </div>
-                        <h3 className="font-medium">Your arrangement is empty</h3>
-                        <p className="max-w-sm text-sm text-muted-foreground">
-                          Add an instrument track to start building this project.
-                        </p>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="mt-2"
-                          onClick={() => setAddTrackDialogOpen(true)}
-                          disabled={isEditorBusy}
-                        >
-                          Add your first track
-                        </Button>
-                      </div>
-                    )
-                  ) : (
-                    <div className="min-h-56 p-8 text-sm text-muted-foreground">
-                      {branchHeadLoading
-                        ? "Loading branch revision…"
-                        : "This branch has no revision yet."}
-                    </div>
-                  )}
-                </div>
+            <div className="flex flex-wrap items-stretch gap-2">
+              <div className="min-w-[19rem] flex-1">
+                <Transport
+                  song={snapshot}
+                  disabled={isEditorBusy}
+                  onError={setApiError}
+                  loopRange={loopRange}
+                  onClearLoop={() => changeLoopRange(null)}
+                />
               </div>
-            </section>
+              <MasterChannelStrip />
+            </div>
 
-            <p className="text-xs text-muted-foreground">
-              Track settings and mixer controls save as immutable revisions.
-              MIDI note editing and playback controls are not part of this step.
+            <ArrangementTimeline
+              tracks={snapshot?.tracks ?? []}
+              bars={bars}
+              ticksPerBar={ticksPerBar ?? TICKS_PER_QUARTER_NOTE * 4}
+              disabled={isEditorBusy}
+              loading={!snapshot && branchHeadLoading}
+              engine={engine}
+              isPlaying={isPlaying}
+              playheadTick={playheadTick}
+              loopRange={loopRange}
+              onSeek={movePlayhead}
+              onPlayheadChange={setPlayheadTick}
+              onLoopRangeChange={changeLoopRange}
+              onAddTrack={() => setAddTrackDialogOpen(true)}
+              onEditTrack={(track) => {
+                setApiError(null);
+                setEditingTrack(track);
+              }}
+              onEditNotes={(track) => {
+                setApiError(null);
+                setEditingNotesTrack(track);
+              }}
+              onRemoveTrack={(trackId) => void handleRemoveTrack(trackId)}
+              onUpdateTrack={handleUpdateTrack}
+            />
+
+            <p className="text-[10px] text-muted-foreground" aria-live="polite">
+              {hasUnsavedChanges
+                ? "Your latest edits are on this page. Save song to keep them."
+                : "Changes are saved to your song when you choose Save song."}
             </p>
           </>
         )}
       </div>
 
-      <Dialog
+      <StudioDialog
         open={addTrackDialogOpen}
+        title="Add an instrument track"
+        description="Choose a sound to add to your arrangement."
         onOpenChange={(open) => {
           setAddTrackDialogOpen(open);
           if (open) setApiError(null);
         }}
       >
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Add an instrument track</DialogTitle>
-            <DialogDescription>
-              Choose a supported instrument. A new track instance will be added
-              to the current branch.
-            </DialogDescription>
-          </DialogHeader>
+        <div className="grid gap-2 overflow-y-auto p-3 sm:grid-cols-2">
           {apiError && (
-            <p className="text-sm text-destructive" role="alert">
+            <p className="text-xs text-destructive sm:col-span-2" role="alert">
               {apiError}
             </p>
           )}
-          <div className="grid gap-3 sm:grid-cols-2">
-            {DAW_INSTRUMENTS.map((instrument) => (
-              <button
-                key={instrument.type}
-                type="button"
-                className="rounded-lg border bg-background p-4 text-left transition-colors hover:border-primary hover:bg-muted/40 disabled:cursor-not-allowed disabled:opacity-50"
-                onClick={() => void handleAddTrack(instrument.type)}
-                disabled={!snapshot || isEditorBusy}
-              >
-                <span className="font-medium">{instrument.label}</span>
-                <span className="mt-1 block text-sm text-muted-foreground">
-                  {instrument.description}
-                </span>
-              </button>
-            ))}
-          </div>
-          <DialogFooter>
-            <Button
+          {DAW_INSTRUMENTS.map((instrument) => (
+            <button
+              key={instrument.type}
               type="button"
-              variant="outline"
-              onClick={() => setAddTrackDialogOpen(false)}
-              disabled={savingRevision}
+              className="min-h-16 rounded border border-border bg-background px-3 py-2 text-left transition-colors hover:border-primary/60 hover:bg-muted/60 disabled:cursor-not-allowed disabled:opacity-50"
+              onClick={() => void handleAddTrack(instrument.type)}
+              disabled={!snapshot || isEditorBusy}
             >
-              Cancel
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog
-        open={branchDialogOpen}
-        onOpenChange={(open) => {
-          setBranchDialogOpen(open);
-          if (open) setApiError(null);
-        }}
-      >
-        <DialogContent>
-          <form onSubmit={handleCreateBranch} className="space-y-5">
-            <DialogHeader>
-              <DialogTitle>Create a branch</DialogTitle>
-              <DialogDescription>
-                Start from the current revision so this branch has the same
-                arrangement to work from.
-              </DialogDescription>
-            </DialogHeader>
-            <label className="grid gap-2 text-sm font-medium">
-              Branch name
-              <Input
-                autoFocus
-                required
-                maxLength={100}
-                value={newBranchName}
-                onChange={(event) => setNewBranchName(event.target.value)}
-                placeholder="e.g. synth-idea"
-              />
-            </label>
-            {apiError && (
-              <p className="text-sm text-destructive" role="alert">
-                {apiError}
-              </p>
-            )}
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setBranchDialogOpen(false)}
-                disabled={creatingBranch}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                disabled={creatingBranch || !newBranchName.trim()}
-              >
-                {creatingBranch ? "Creating…" : "Create branch"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+              <span className="block text-xs font-semibold">{instrument.label}</span>
+              <span className="mt-1 block text-[10px] leading-4 text-muted-foreground">
+                {instrument.description}
+              </span>
+            </button>
+          ))}
+        </div>
+        <footer className="flex justify-end border-t border-border px-3 py-2">
+          <button
+            type="button"
+            className={secondaryActionClass}
+            onClick={() => setAddTrackDialogOpen(false)}
+            disabled={savingRevision}
+          >
+            Cancel
+          </button>
+        </footer>
+      </StudioDialog>
 
       {editingTrack && (
         <TrackEditDialog
           key={editingTrack.id}
           track={editingTrack}
           open
-          saving={savingRevision}
           error={apiError}
           onOpenChange={(open) => {
             if (!open) {
               setEditingTrack(null);
+            }
+          }}
+          onSave={handleUpdateTrack}
+        />
+      )}
+      {editingNotesTrack && snapshot && (
+        <NoteTimelineDialog
+          key={editingNotesTrack.id}
+          track={editingNotesTrack}
+          timeSignature={snapshot.timeSignature}
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              setEditingNotesTrack(null);
             }
           }}
           onSave={handleUpdateTrack}

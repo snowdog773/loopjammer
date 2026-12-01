@@ -45,7 +45,7 @@ export default function StereoVuMeter() {
   }, [isInitialized, masterMeter]);
 
   return (
-    <div style={{ display: "flex", gap: 12 }}>
+    <div className="flex items-center gap-1.5" aria-label="Master output levels">
       <VUBar level={leftLevel} label="L" />
       <VUBar level={rightLevel} label="R" />
     </div>
@@ -53,33 +53,16 @@ export default function StereoVuMeter() {
 }
 
 function VUBar({ level, label }: { level: number; label: string }) {
-  const height = Math.min(1, level) * 100;
+  const width = Math.min(1, level) * 100;
   return (
-    <div
-      style={{ display: "flex", flexDirection: "column", alignItems: "center" }}
-    >
-      <div
-        style={{
-          height: 100,
-          width: 20,
-          background: "#eee",
-          position: "relative",
-          borderRadius: 4,
-          overflow: "hidden",
-        }}
-      >
+    <div className="flex items-center gap-1">
+      <span className="text-[8px] text-muted-foreground">{label}</span>
+      <div className="h-1 w-12 overflow-hidden rounded-full bg-muted">
         <div
-          style={{
-            position: "absolute",
-            bottom: 0,
-            width: "100%",
-            height: `${height}%`,
-            background: "limegreen",
-            transition: "height 0.1s linear",
-          }}
+          className="h-full rounded-full bg-primary transition-[width] duration-100"
+          style={{ width: `${width}%` }}
         />
       </div>
-      <span style={{ fontSize: 12, marginTop: 4 }}>{label}</span>
     </div>
   );
 }
